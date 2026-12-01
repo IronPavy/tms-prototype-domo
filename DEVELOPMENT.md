@@ -74,7 +74,7 @@ Rules (from `CLAUDE.md`): use the matching SP3 component + tokens first; never h
 **Aufgaben / Tasks**
 - Tabs Status · Handlungsbedarf (overdue only, grouped by due day) · Bibliothek · Entwürfe.
 - Status filter pills, Typ (Alle / Einmalig / Wiederkehrend), Fälligkeit filter, search (hint below field), sticky toolbar + scroll-to-top.
-- View switch **Liste / Karten / Kalender** (Nov 26).
+- View switch **Liste / Karten / Kalender** (Nov 26) — the switch is done; Karten and Kalender still show a placeholder until their own user stories.
 - Date picker: "Alle Tage" default, future days disabled, week/month arrow steps (Nov 23).
 - Groups: no location dropdown on Aufgaben; all groups preselected, at least one stays selected.
 - Task list: newest day first, 3 tags + "+N" pill, extra employees/shifts as "+N" with tooltip, selection mode + **bulk delete**.
@@ -95,7 +95,8 @@ Rules (from `CLAUDE.md`): use the matching SP3 component + tokens first; never h
 - **Formulare mobile preview** — placeholder screen until the mobile designs arrive.
 - **Library tab in task detail** — "Library task" row left out until the Library has content.
 - **Figma screens** still on SP2 — SP3 isn't a published library for the Foundation file yet (`docs/sp3-migration.md` → Open points); header search field and scrollbar have no SP3 mapping.
-- **CLAUDE.md is partly stale**: it says the Formular type / Formulare page "are gone", but the Nov 16–23 commits brought Formulare back (FormsPage, Formular solution type). It also doesn't mention the Verpasst status, Liste/Karten/Kalender switch or bulk delete. Worth updating when you continue.
+- **Karten / Kalender views** on Aufgaben — the switch exists, the views are placeholders (`TaskCardGrid` / `TaskCalendar` components already exist).
+- `CLAUDE.md` was brought up to date on 2026-12-01 (Verpasst, view switch, bulk delete, period/scope, task detail redesign, Formulare). Keep updating it with each feature.
 - Bundle is a single 1.26 MB JS chunk (Vite warns) — fine for a prototype; code-split only if load time matters.
 - All state is in memory (no backend/persistence) by design.
 

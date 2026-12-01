@@ -103,8 +103,8 @@ Build a component only when a screen needs it.
 
 ## Screens
 - `src/prototype/PrototypePage.tsx` maps sidebar ids → pages (`PAGES`). Add new screens there.
-- `DashboardPage.tsx` (Aufgaben Management › Dashboard): PageHeader + DateRangePicker + "New task" + 5 StatCards
-  (All tasks=default (sum of statuses), Done=success, Open=info, Overdue=error (the "Waiting for approval" status is out of the MVP — to be added in about a month); frosty-blue stroke → tone stroke + shadow/small on hover). Mock numbers in `data.ts` (`statsForRange`).
+- `DashboardPage.tsx` (Aufgaben Management › Übersicht): PageHeader + Standort/Gruppen filters + DateRangePicker + "Neue Aufgabe" + 5 StatCards
+  (Alle Aufgaben=default (sum of statuses), Erledigt=success, Offen=info, Überfällig=error, Verpasst=warning (the "Waiting for approval" status is out of the MVP — to be added in about a month); frosty-blue stroke → tone stroke + shadow/small on hover). A KPI click opens Aufgaben with only that status selected (`pendingStatus` in `scope.tsx`). Mock numbers in `data.ts` (`statsForRange`).
   Below: Panel "Kritische Aufgaben" (critical tasks; all items in a ScrollArea that fills the row height, no "+N more"; AttentionList, `ATTENTION_ITEMS`, each linked to a KPI via `kpi`) + Panel "Completion"
   (DonutChart + BarChart, `completionSeries` per day/week/month). One `filter` state is shared by KPI cards, donut legend and list.
   Third row: Panel "Today" (`TODAY_SHIFTS` → ShiftGroups) + Panel "Latest form submissions" (`SUBMISSIONS` → SubmissionList),
@@ -113,11 +113,27 @@ Build a component only when a screen needs it.
   adds up to the cards; lowest share first; segments = `TEAM_SEGMENTS` taken from the cards; joins the shared `filter`)
   + Panel "Coming up" (`UPCOMING` → UpcomingList; ScrollArea fills the row height at xl, max 360px stacked).
 
-- `TasksPage.tsx` (Aufgaben Management › Tasks): H1 + DateRangePicker + "New task" (primary) · TabBar Status/Library/Drafts
-  · row 1: status FilterPills (same labels/icons/tones/numbers as the KPI cards, all on by default) + Type SegmentedControl + View SegmentedControl (icon-only, right)
-  · row 2: SearchField · `TaskList` (groups from `taskGroupsForRange(range)` in data.ts: "Overdue – still open" first, then one
-  Card per day, TODAY badge) filtered by the pills, Type and search. Cards view = `TaskCardGrid`, Calendar view = `TaskCalendar` (same groups). Library / Drafts tabs = EmptyState placeholder.
+- `TasksPage.tsx` (Aufgaben Management › Aufgaben): H1 + Gruppen filter (`ScopeFilters groupsOnly`) + DateRangePicker + "Neue Aufgabe" (primary)
+  · TabBar Status · Handlungsbedarf (red count) · Bibliothek · Entwürfe
+  · sticky toolbar (stays on top while scrolling, floating `ScrollTopButton`): row 1 = "Filter (n):" + "Alle" pill + status FilterPills (same labels/icons/tones/numbers
+  as the KPI cards, all on by default; Status tab only) · Typ (Alle / Einmalig / Wiederkehrend) · Fälligkeit (Alle / Mit / Ohne Fälligkeit) · view switch (icon-only, right);
+  row 2 = SearchField (applies on Enter, min. 3 characters — hint "Bitte mindestens 3 Zeichen …" below the field, max 40, ignores case/accents/umlauts) + selection toolbar.
+  · List = `TaskListByDay`: pinned "Ohne Fälligkeit" section, then one Card per day, newest day first (TODAY badge); endless list, 15 tasks per page (`PAGE`)
+  with a "Weitere Aufgaben werden geladen …" row. Groups come from `taskGroupsForRange(range)` in data.ts, filtered by pills, Typ, Fälligkeit and search.
+  · Empty states (`EmptyTasks`): all pills off → "Wählen Sie einen der Filter aus." + Zurücksetzen; no match → "Keine Aufgaben (für „…“) gefunden." + Zurücksetzen.
   Pages get `go(id)` from `PAGES` in PrototypePage for in-app navigation.
+- **View switch Liste / Karten / Kalender** (user story, Nov 26): `VIEWS` in TasksPage, choice remembered in `localStorage` (`aufgaben-view`).
+  Status tab: all three selectable; Karten / Kalender currently show only an EmptyState placeholder ("Kartenansicht" / "Kalenderansicht") — the real views
+  (`TaskCardGrid` / `TaskCalendar` exist in the design system) come with their own user stories. Other tabs: Karten / Kalender greyed out with tooltip "Demnächst verfügbar";
+  Bibliothek / Entwürfe have no Kalender; Entwürfe in Karten = draft cards (max 4 per row).
+- **Bulk delete** (Liste view, Status + Handlungsbedarf): every row has a delete icon; clicking it starts selection mode with that row ticked.
+  Then checkboxes on rows and day headers (`RowSelectBox`, tri-state; a partly loaded day loads the rest first), toolbar right of the search:
+  "Alle geladenen auswählen (n)" · "n ausgewählt" · Abbrechen · red "n löschen" (`deleteTasks` in tasksStore, with confirmation). Done tasks (with proof)
+  can't be selected (tooltip). Esc or any filter change leaves selection mode.
+- **Period + scope** (`scope.tsx`): one period shared by Übersicht and Aufgaben, default **"Alle Tage"** (`period = null`; data = last 30 days, both arrows disabled).
+  `DateRangePicker` props `allowAll` (adds "Alle Tage" on top of the presets), `maxDate={TODAY}` (future days disabled with tooltip "Zukünftige Tage nicht wählbar",
+  presets clamped to today), `dateOnly`; ‹ › step by the preset kind (day / week / month, `shiftRange`). Aufgaben shows **no Standort dropdown** (a Dashboard location
+  doesn't apply there); its Gruppen dropdown starts with all groups ticked (`preselectAll`) and at least one stays selected.
 
 ## Reference project
 Earlier work lives in `C:\Users\Pavo\Desktop\New Task Managment`
@@ -132,10 +148,40 @@ Earlier work lives in `C:\Users\Pavo\Desktop\New Task Managment`
 
 - Subtasks in the task detail: organism `SubtaskList` (header "Subtasks n of m" + `ProgressBar`, one raised card, 48px rows, resolve icon at the right end by `SubtaskItem.proof`: check → toggles done, photo/attachment → expands molecule `FileDropZone` (drag & drop or "Choose file"; photo accepts images only)). A file marks the subtask done and shows as a chip (name · size · ×); × reopens it. State lives in `tasksStore` (`subState` per task/subtask, files in memory, history entries); `data.ts` `SUBTASK_NAMES` carry a proof per step.
 
-- Master view + task types: a task is solved by the employee as **check**, **attachment** (document) or **camera** (photo) — the "Formular" type, the Formulare page and the form submissions are gone (`TaskProof = "check" | "photo" | "attachment"`, `SOLUTION` in `TaskRow.tsx`); tasks with subtasks are normal tasks (no solution icon). Mock data = German scenarios (Tankstelle + Shop Frankfurt, Restaurants München / Köln, Café & Bar Hamburg; `prototype/data.ts`, locations `frankfurt` · `muenchen` · `hamburg` · `koeln`, location of a row = location of its person). Dashboard "Zuletzt erledigt" (`CompletedTaskList`) replaces the form submissions.
+- Master view + task types: a task is solved by the employee as **check**, **attachment** (document) or **camera** (photo) (`TaskProof = "check" | "photo" | "attachment"`, `SOLUTION` in `TaskRow.tsx`), or — since Nov 23 — by filling in a **Formular** (see Formulare below; stored as `NewTaskValues.form`, not a `TaskProof`); tasks with subtasks are normal tasks (no solution icon). The old form submissions are gone. Mock data = German scenarios (Tankstelle + Shop Frankfurt, Restaurants München / Köln, Café & Bar Hamburg; `prototype/data.ts`, locations `frankfurt` · `muenchen` · `hamburg` · `koeln`, location of a row = location of its person). Dashboard "Zuletzt erledigt" (`CompletedTaskList`) replaces the form submissions.
 - Files: `TaskRowData.files` / `SubtaskItem.file` (`TaskFile`), mock files in `public/mock/` (PDFs + illustrated photos; generated), assignment in `prototype/mockFiles.ts`. Task detail shows "Fotos" / "Anhänge" (`TaskFiles`, rows in the SP3 "Upload File Row" style) and opens them in `FilePreview` (image / PDF iframe, ←/→, Herunterladen, Esc closes only the viewer). `FileDropZone` follows the SP3 component **"Upload with Drag & Drop"** (2px dashed border/line, radius 2x, padding 8x, "… hier ablegen" · "oder" · tertiary button).
 
 - Subtasks can have several files: `SubtaskItem.files` (`TaskFile[]`), rows are numbered (1, 2 … — green when done) and every file is a small chip under the subtask text (click = `FilePreview` on that file, ←/→ through all files of the subtask); a done photo/attachment row has a "+" to add more; `FileDropZone` takes `multiple` (max 10) and `onFiles`. The first file completes the subtask; the master cannot remove files.
 - Task detail has two tabs: **Details** (rows, Beschreibung card, Fotos/Anhänge or numbered Unteraufgaben, equal 64px subtask rows, no add button) and **Verlauf** (history timeline, count badge).
 
 - **Bibliothek** (tab): every task template ever created (`prototype/library.ts`, 16 entries; `TaskRowData.library`, `frequency`, `receiver`). Rows = `LibraryRow` / `LibraryList`: title + tags · receiver (person = Avatar; **shift** = shift name + group · location; group = "Gruppe X") · frequency chip · solution icon · three-dot menu (copy · edit · delete, `TaskRowMenu`). Detail of a template shows Schicht / Gruppe / Standort, no status or due date. Filter button `LibraryFilter` (panel "Filtern nach": tabs Schicht · Mitarbeiter · Häufigkeit; Standort → Gruppe → Schicht/Mitarbeiter trees with tri-state checkboxes at every level; frequencies Täglich / Wöchentlich / Monatlich / Jährlich; Zurücksetzen · Abbrechen · Anwenden). Shifts now carry `group` (`SHIFTS` in `data.ts`).
+
+## Status "Verpasst" (missed)
+`TaskStatus = "done" | "missed" | "open" | "overdue"` (`TaskRow.tsx`; `TASK_STATUS.missed` = "Verpasst", icon `close_circle`, tone warning; `StatKey` includes `missed`).
+Only **recurring** tasks get it: an instance still overdue when its next instance is generated is closed by the system (daily → next day, weekly → 7 days later),
+`missedAt` = that time ("27.11.26, 00:00"); logic in `occurrence()` in `data.ts`. It counts as closed (not completed): own KPI card on Übersicht, own pill on Aufgaben;
+in the task detail the history ends with "Verpasst – automatisch geschlossen (System)" · "nächste Wiederholung erstellt", and the subtasks are read-only.
+
+## Task detail (redesign, Nov 9–23)
+`TaskDetailModal` on the SP3 Modal: fixed 672px wide, max 800px high (keeps its height when switching tabs). Header = status icon in the status colour + H3 title
++ priority, below "Status · ↻ schedule". Details tab: key-facts strip — Fällig as a Badge Chip in the status colour | **Zuständig** = name, below it
+location · group, below that "Erledigt am …" (nothing while open; no "Noch nicht erledigt") · rows Kategorie, Erstellt · Beschreibung · then subtasks as separate
+cards or one "Erledigt per" solution card. Footer toolbar: Schließen left, "3 von 24" + Vorherige / Nächste right (walks the tasks in the order the current view shows).
+Tasks for several people are split into one task per person; lists show names only (no initials circles), group/location under the receiver.
+
+## Formulare (`FormsList.tsx`, `FormsPage.tsx`, `formsData.ts`)
+Sidebar "Formulare" (`tasks/forms` in `PAGES`). Not in SP3 Figma yet — built from SP3 components/tokens.
+- **List** (`FormsList`): Breadcrumb Aufgaben Management › Formulare, description, "Neues Formular"; tabs Alle · Veröffentlicht · Entwurf (counts follow the search);
+  search like Aufgaben (Enter, min. 3 characters, × clears); table Formular · Felder · Regeln · In Aufgaben · Status (Veröffentlicht / Entwurf chip) · Geändert · actions;
+  "Als Aufgabe zuweisen" opens New task with that form as solution type (title + description taken over). Mock forms = `FORMS` in `formsData.ts`.
+- **Builder** (`FormsPage`, "one list"): every field is one row — drag · Nr. · title · type (Textbereich / Nummer / Kontrollkästchen) · unit · required · actions.
+  Rules sit under their field: "Wenn … dann diese Unteraufgaben erstellen" (Nummer: größer als / kleiner als / außerhalb von – bis; Kontrollkästchen: angehakt /
+  nicht angehakt; Textbereich: no rules); a new type starts without rules. Only the open field shows its rules, closed fields a one-line summary. Every change is
+  saved as a draft ("Gespeichert hh:mm"); Publish needs a name, every field title, rule values and subtask titles.
+- **Bearbeiten / Vorschau** switch: Vorschau = the form in a phone frame (390 × 844), rules fire on the answers, answers aren't saved. The screen inside the frame is a
+  **placeholder** until the mobile designers' screens arrive.
+- `NewTaskModal`: Solution type menu has a "Formular" section listing the published forms (only without subtasks); chip shows "Formular: <name>" with the `form` icon.
+
+## Not built yet
+- **Berichte** — sidebar item exists, no page in `PAGES` (empty content area).
+- Karten / Kalender views on Aufgaben (placeholders, see View switch), "Waiting for approval" status, Formulare mobile preview screens.
