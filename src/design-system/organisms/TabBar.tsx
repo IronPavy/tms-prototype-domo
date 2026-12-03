@@ -51,7 +51,8 @@ export function TabBar({ tabs, value, onChange, label }: TabBarProps) {
             }`}
           >
             {t.label}
-            {t.count !== undefined && <StatusChip tone={t.countTone ?? "default"} label={String(t.count)} />}
+            {/* counters show 0 … 999, from 1000 "999+" */}
+            {t.count !== undefined && <StatusChip tone={t.countTone ?? "default"} label={t.count > 999 ? "999+" : String(t.count)} />}
           </button>
         );
       })}

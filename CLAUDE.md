@@ -114,8 +114,12 @@ Build a component only when a screen needs it.
   + Panel "Coming up" (`UPCOMING` → UpcomingList; ScrollArea fills the row height at xl, max 360px stacked).
 
 - `TasksPage.tsx` (Aufgaben Management › Aufgaben): H1 + Gruppen filter (`ScopeFilters groupsOnly`) + DateRangePicker + "Neue Aufgabe" (primary)
-  · TabBar Status · Handlungsbedarf (red count) · Bibliothek · Entwürfe
-  · sticky toolbar (stays on top while scrolling, floating `ScrollTopButton`): row 1 = "Filter (n):" + "Alle" pill + status FilterPills (same labels/icons/tones/numbers
+  · TabBar Status (default) · Bibliothek · Entwürfe (user story "Tabs + counters", Dec 3). Handlungsbedarf is hidden (code kept, tab id `action`).
+    Counters (`TabBar` shows 0–999, then "999+"): Status = unique tasks the list shows with every filter (`statusCount`); Bibliothek = all plans
+    (no active/paused/ended state yet — comes with the Bibliothek story); Entwürfe = drafts, red tint (`countTone="error"`) when > 0, grey at 0.
+    Status pill counts are the real list counts (all filters except the pills), so "Alle" = the Status counter — the Dashboard KPI numbers are still synthetic and differ.
+  · sticky toolbar — **Status tab only** (Bibliothek / Entwürfe show just their list until their own stories; Bibliothek search + `LibraryFilter` are unmounted)
+    (stays on top while scrolling, floating `ScrollTopButton`): row 1 = "Filter (n):" + "Alle" pill + status FilterPills (same labels/icons/tones/numbers
   as the KPI cards, all on by default; Status tab only) · Typ (Alle / Einmalig / Wiederkehrend) · Fälligkeit (Alle / Mit / Ohne Fälligkeit) (both Status + Handlungsbedarf only, not Bibliothek / Entwürfe) · view switch (icon-only, right);
   row 2 = SearchField (applies on Enter, min. 3 characters — hint "Bitte mindestens 3 Zeichen …" below the field, max 40, ignores case/accents/umlauts) + selection toolbar.
   · List = `TaskListByDay`: pinned "Ohne Fälligkeit" section, then one Card per day, newest day first (TODAY badge); endless list, 15 tasks per page (`PAGE`)

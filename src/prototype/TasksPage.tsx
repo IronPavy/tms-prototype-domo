@@ -87,7 +87,8 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
   const clearSearch = () => { setDraft(""); setQuery(""); setTooShort(false); };
   const libSel = useMemo(() => new Set(libFilter.selected), [libFilter]);
   const libFreq = useMemo(() => new Set(libFilter.freq), [libFilter]);
-  const libTasks = libBase.filter((t) => searchMatch(t) && matchesLibraryFilter(t, libSel, libFreq));
+  // no search on Bibliothek for now (the toolbar is Status-only), so a Status search doesn't narrow the plans
+  const libTasks = libBase.filter((t) => matchesLibraryFilter(t, libSel, libFreq));
   const libFiltered = !!q || libFilter.selected.length > 0 || libFilter.freq.length > 0;
   const resetAll = () => { setLibFilter({ selected: [], freq: [] }); setActive(new Set(statuses.map((s) => s.key))); setType("all"); setDueFilter("all"); clearSearch(); };
 
@@ -184,9 +185,15 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
   // number of overdue tasks (with a due date) in the period — badge of the Handlungsbedarf tab
   const actionCount = allGroups.flatMap((g) => g.tasks).filter((t) => t.status === "overdue" && !t.noDue && inScope(scope, t.location) && searchMatch(t)).length;
   // with an applied search the status chips and the Status tab count only the tasks that match the search text
-  const found = allGroups.flatMap((g) => g.tasks).filter((t) => inScope(scope, t.location) && searchMatch(t));
-  const countOf = (key: StatKey, fallback: number) => (q ? found.filter((t) => t.status === key).length : fallback);
-  const totalShown = q ? found.length : all;
+  // pill counts = the real list with every filter except the status pills (groups, period, Typ, Fälligkeit, search),
+  // so "Alle" with all pills on equals the Status tab counter
+  const found = allGroups.flatMap((g) => g.tasks).filter((t) =>
+    inScope(scope, t.location) && searchMatch(t) &&
+    (dueFilter === "all" || (dueFilter === "with" && !t.noDue) || (dueFilter === "without" && !!t.noDue)) &&
+    (type === "all" || (type === "one-time" && !t.recurring) || (type === "recurring" && !!t.recurring)));
+  const countOf = (key: StatKey, _fallback: number) => found.filter((t) => t.status === key).length;
+  // Status tab counter: what the list shows with all filters (pills, Typ, Fälligkeit, search, groups, period), each task once
+  const statusCount = active.size === 0 ? 0 : new Set(listOrder.map((t) => t.id)).size;
   const shownQuery = query.trim().length > 40 ? `${query.trim().slice(0, 40)}…` : query.trim();
 
   return (
@@ -211,15 +218,18 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
           value={tab}
           onChange={setTab}
           tabs={[
-            { id: "status", label: "Status", count: totalShown },
-            { id: "action", label: "Handlungsbedarf", count: actionCount, countTone: "error" },
+            // user story "Tabs + counters": Status (default) · Bibliothek · Entwürfe — Handlungsbedarf is hidden (code kept, tab id "action")
+            // Status = tasks the list shows with every current filter, each task once
+            { id: "status", label: "Status", count: statusCount },
             { id: "library", label: "Bibliothek", count: libBase.length },
-            { id: "drafts", label: "Entwürfe", count: drafts.length },
+            // red tint while there are drafts, grey at 0
+            { id: "drafts", label: "Entwürfe", count: drafts.length, countTone: drafts.length > 0 ? "error" : undefined },
           ]}
         />
       </div>
 
-      {/* fixed while scrolling: filters · view switch · search */}
+      {/* fixed while scrolling: filters · view switch · search — only on Status for now (user story); Bibliothek / Entwürfe get theirs in own stories */}
+      {tab === "status" && (
       <div className="sticky top-0 z-20 -mx-[var(--sp-space-6x)] -mt-[var(--sp-space-4x)] px-[var(--sp-space-6x)] py-[var(--sp-space-3x)] flex flex-col gap-[var(--sp-space-4x)] bg-sp-surface-default shadow-[0_1px_0_var(--sp-border-line)]">
         {/* status filter (toggles, all on by default) · type · view — Status + Handlungsbedarf only */}
         {listTab && (
@@ -232,7 +242,7 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
             <FilterPill
               tone="default"
               label="Alle"
-              count={q ? found.length : statuses.reduce((n, s) => n + s.value, 0)}
+              count={found.length}
               solid
               selected={active.size === statuses.length}
               onClick={() => setActive(new Set(statuses.map((s) => s.key)))}
@@ -284,7 +294,6 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
           />
           {tooShort && <span role="alert" className="sp-text-small text-sp-danger-on-surface">Bitte mindestens 3 Zeichen eingeben und Enter drücken.</span>}
           </div>
-          {tab === "library" && <LibraryFilter shifts={libTree.shifts} employees={libTree.employees} frequencies={FREQUENCIES} value={libFilter} onApply={setLibFilter} />}
           {/* selection mode (bulk delete): select all loaded · count · Abbrechen · red delete — right end of the search row */}
           {selectMode && listTab && shownView === "list" && (
             <div role="toolbar" aria-label="Auswahl" className="ml-auto flex flex-wrap items-center gap-[var(--sp-space-3x)]">
@@ -298,14 +307,9 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
               <Button variant="primary" danger icon="delete" label={`${selected.length} löschen`} disabled={!selected.length} onClick={() => deleteTasks(selectedTasks, exitSelect)} />
             </div>
           )}
-          {/* Bibliothek + Entwürfe: view switch at the right end of the search row */}
-          {!listTab && (
-            <div className="ml-auto">
-              <SegmentedControl label="Ansicht" iconOnly options={tabViews} value={shownView} onChange={setView} />
-            </div>
-          )}
         </div>
       </div>
+      )}
 
       {tab === "status" && active.size === 0 ? (
         /* every filter switched off: ask to pick one, or reset them all */
