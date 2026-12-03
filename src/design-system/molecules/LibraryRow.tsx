@@ -11,20 +11,21 @@ export const LIBRARY_GRID = "grid grid-cols-[minmax(240px,1fr)_minmax(300px,360p
 
 const KIND_ICON: Record<"shift" | "team", IconName> = { shift: "user_clock", team: "user_group" };
 
-/** The receiver of a task: person = Avatar + name + "Gruppe · Standort"; shift = tile + shift name + "Gruppe · Standort";
+/** The receiver of a task: person = Avatar + name + "Gruppe · Standort"; shift = ShiftPill + shift name + "Gruppe · Standort";
     group = tile + "Gruppe X" + Standort. Used by the Bibliothek row. */
 export function Receiver({ task }: { task: TaskRowData }) {
   const r = task.receiver;
   const sub = [r?.kind === "team" ? null : task.team, task.location].filter(Boolean).join(" · ");
   return (
     <span className="flex items-center gap-[var(--sp-space-2x)] min-w-0">
-      {r && r.kind !== "person" ? (
+      {/* shift: no icon tile — the shift pill in front of the name identifies it */}
+      {r?.kind === "team" ? (
         <span className="flex items-center justify-center shrink-0 size-8 rounded-[var(--sp-radius-2x)] bg-sp-neutral-fill-light"><Icon name={KIND_ICON[r.kind]} color="var(--sp-icon)" /></span>
       ) : null}
       <span className="flex flex-col gap-[var(--sp-space-1x)] min-w-0">
         <span className="flex items-center gap-[var(--sp-space-2x)] min-w-0">
-          <TextHint text={task.person} max={34} className="sp-text-standard text-sp-text" />
           {r?.kind === "shift" && r.code && <ShiftPill code={r.code} color={r.color} />}
+          <TextHint text={task.person} max={34} className="sp-text-standard text-sp-text" />
           {r?.kind === "shift" && r.time && <span className="shrink-0 sp-text-small text-sp-text-label tabular-nums">{r.time}</span>}
         </span>
         <TextHint text={sub} className="sp-text-small text-sp-text-label" />

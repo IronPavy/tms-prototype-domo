@@ -221,7 +221,8 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
 
       {/* fixed while scrolling: filters · view switch · search */}
       <div className="sticky top-0 z-20 -mx-[var(--sp-space-6x)] -mt-[var(--sp-space-4x)] px-[var(--sp-space-6x)] py-[var(--sp-space-3x)] flex flex-col gap-[var(--sp-space-4x)] bg-sp-surface-default shadow-[0_1px_0_var(--sp-border-line)]">
-        {/* status filter (toggles, all on by default) · type · view */}
+        {/* status filter (toggles, all on by default) · type · view — Status + Handlungsbedarf only */}
+        {listTab && (
         <div className="flex flex-wrap items-center gap-x-[var(--sp-space-3x)] gap-y-[var(--sp-space-2x)]">
           {/* status pills belong to the Status tab only — Library and Drafts have none */}
           {tab === "status" && (
@@ -249,7 +250,8 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
             ))}
           </div>
           )}
-          {tab !== "library" && (<>
+          {/* Typ + Fälligkeit only where the task list is (Status, Handlungsbedarf) — not in Bibliothek / Entwürfe */}
+          {listTab && (<>
           <div className="flex items-center gap-[var(--sp-space-1x)]">
             <span className="sp-text-medium text-sp-text-label">Typ</span>
             <SegmentedControl label="Aufgabentyp" options={TYPES} value={type} onChange={setType} />
@@ -259,13 +261,12 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
             <SegmentedControl label="Fälligkeit" options={DUE_OPTIONS} value={dueFilter} onChange={setDueFilter} />
           </div>
           </>)}
-          {/* view switch at the right end of the filter row (Status, Handlungsbedarf, Entwürfe) */}
-          {tab !== "library" && (
-            <div className="ml-auto">
-              <SegmentedControl label="Ansicht" iconOnly options={filterRowViews} value={shownView} onChange={setView} />
-            </div>
-          )}
+          {/* view switch at the right end of the filter row (Status, Handlungsbedarf) */}
+          <div className="ml-auto">
+            <SegmentedControl label="Ansicht" iconOnly options={filterRowViews} value={shownView} onChange={setView} />
+          </div>
         </div>
+        )}
 
         {/* search (shrinks) */}
         <div className="flex flex-wrap items-start gap-x-[var(--sp-space-3x)] gap-y-[var(--sp-space-1x)]">
@@ -297,10 +298,10 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
               <Button variant="primary" danger icon="delete" label={`${selected.length} löschen`} disabled={!selected.length} onClick={() => deleteTasks(selectedTasks, exitSelect)} />
             </div>
           )}
-          {/* Bibliothek: view switch at the right end of the search row */}
-          {tab === "library" && (
+          {/* Bibliothek + Entwürfe: view switch at the right end of the search row */}
+          {!listTab && (
             <div className="ml-auto">
-              <SegmentedControl label="Ansicht" iconOnly options={views} value={shownView} onChange={setView} />
+              <SegmentedControl label="Ansicht" iconOnly options={tabViews} value={shownView} onChange={setView} />
             </div>
           )}
         </div>
