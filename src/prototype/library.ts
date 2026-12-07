@@ -35,6 +35,8 @@ type Recv = ["person", string] | ["shift", string] | ["team", string, string]; /
 interface LibDef {
   key: string; title: string; freq: Frequency; when: string; recv: Recv; proof: TaskRowData["proof"];
   tags: string[]; high?: boolean; description: string; subtasks?: number; by: string; created: string;
+  /** one-time template: its due date + time */
+  once?: string; onceTime?: string;
 }
 
 const DEFS: LibDef[] = [
@@ -66,18 +68,43 @@ const DEFS: LibDef[] = [
     description: "Hygieneschulung abschließen und die Teilnahmebescheinigung hochladen." },
   { key: "l14", title: "Notfallplan aktualisieren", freq: "yearly", when: "1. Januar", recv: ["person", "p2"], proof: "attachment", tags: ["Schulung", "Sicherheit"], high: true, by: "Anna Müller", created: "06.04.26, 14:35",
     description: "Notfallplan auf Aktualität prüfen, Kontaktliste erneuern und den neuen Plan hochladen." },
-  { key: "l15", title: "Speisekarte Herbst aktualisieren", freq: "once", when: "ohne Wiederholung", recv: ["person", "p7"], proof: "attachment", tags: ["Service"], by: "Kristina Barac", created: "13.04.26, 11:05",
+  { key: "l15", title: "Speisekarte Herbst aktualisieren", freq: "once", when: "ohne Wiederholung", recv: ["person", "p7"], proof: "attachment", tags: ["Service"], once: "15.12.26", onceTime: "10:00", by: "Kristina Barac", created: "13.04.26, 11:05",
     description: "Speisekarte für den Herbst aktualisieren und neue Preise eintragen. Entwurf hochladen." },
-  { key: "l16", title: "Einweisung Fluchtwege: Unterschriftenliste", freq: "once", when: "ohne Wiederholung", recv: ["shift", "s7"], proof: "attachment", tags: ["Schulung"], by: "Michael Potsch", created: "20.04.26, 16:00",
+  { key: "l16", title: "Einweisung Fluchtwege: Unterschriftenliste", freq: "once", when: "ohne Wiederholung", recv: ["shift", "s7"], proof: "attachment", tags: ["Schulung"], once: "12.12.26", onceTime: "14:00", by: "Michael Potsch", created: "20.04.26, 16:00",
     description: "Mitarbeitende über Fluchtwege und Sammelplätze einweisen und die Unterschriftenliste hochladen." },
 ];
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const label = (id: string) => LOCATIONS.find((l) => l.id === id)?.label ?? id;
 
+const ddmmyy = (d: Date) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${String(d.getFullYear()).slice(2)}`;
+const WEEKDAY: Record<string, number> = { So: 0, Mo: 1, Di: 2, Mi: 3, Do: 4, Fr: 5, Sa: 6 };
+const MONTH: Record<string, number> = { Januar: 0, Februar: 1, März: 2, April: 3, Mai: 4, Juni: 5, Juli: 6, August: 7, September: 8, Oktober: 9, November: 10, Dezember: 11 };
+/** next due date of a template from today on, read from its schedule ("Mo 22:30", "15. des Monats 15:00", "letzter Tag 22:00", "1. März" …);
+    one-time templates use `once` (a fixed date); time defaults to 09:00 */
+function nextDue(d: LibDef): { date: string; time: string } {
+  const time = d.when.match(/\d{2}:\d{2}/)?.[0] ?? "09:00";
+  const t = new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate());
+  const at = (y: number, m: number, day: number) => new Date(y, m, day);
+  let next = t;
+  if (d.freq === "once") return { date: d.once ?? ddmmyy(t), time: d.onceTime ?? "09:00" };
+  if (d.freq === "weekly") { const wd = WEEKDAY[d.when.slice(0, 2)] ?? 1; next = at(t.getFullYear(), t.getMonth(), t.getDate() + ((wd - t.getDay() + 7) % 7)); }
+  if (d.freq === "monthly") {
+    const last = /letzter Tag/.test(d.when);
+    const day = last ? 0 : Number(d.when.match(/^(\d+)\./)?.[1] ?? 1);
+    next = last ? at(t.getFullYear(), t.getMonth() + 1, 0) : at(t.getFullYear(), t.getMonth(), day);
+    if (next < t) next = last ? at(t.getFullYear(), t.getMonth() + 2, 0) : at(t.getFullYear(), t.getMonth() + 1, day);
+  }
+  if (d.freq === "yearly") {
+    const [, day, month] = d.when.match(/^(\d+)\. (\S+)/) ?? [];
+    next = at(t.getFullYear(), MONTH[month] ?? 0, Number(day ?? 1));
+    if (next < t) next = at(t.getFullYear() + 1, MONTH[month] ?? 0, Number(day ?? 1));
+  }
+  return { date: ddmmyy(next), time };
+}
+
 /** library entries as TaskRowData (library = true: the detail shows no status / due date) */
 export function libraryTasks(): TaskRowData[] {
-  const today = `${pad(TODAY.getDate())}.${pad(TODAY.getMonth() + 1)}.${String(TODAY.getFullYear()).slice(2)}`;
   return DEFS.map((d) => {
     let name = "", group = "", locationId = "", id = "", code: string | undefined, time: string | undefined, color: ShiftColor | undefined;
     let kind: "person" | "shift" | "team" = d.recv[0];
@@ -93,7 +120,7 @@ export function libraryTasks(): TaskRowData[] {
       library: true, frequency: d.freq,
       recurring: d.freq !== "once", schedule: d.freq === "once" ? "Einmalig" : `${FREQ_LABEL[d.freq]} · ${d.when}`,
       description: d.description, createdBy: d.by, createdAt: d.created, subtasks: d.subtasks, subtaskItems,
-      due: { date: today, time: /^\d{2}:\d{2}/.test(d.when) ? d.when.slice(0, 5) : /\d{2}:\d{2}$/.test(d.when) ? d.when.slice(-5) : "09:00" },
+      due: nextDue(d),
       status: "open",
     } satisfies TaskRowData;
   });
