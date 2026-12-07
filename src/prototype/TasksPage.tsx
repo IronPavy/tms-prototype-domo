@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Button, DateRangePicker, Icon, EmptyTasks, FilterPill, LibraryFilter, LibraryList, PageHeader, RowSelectBox, ScrollTopButton, SearchField, SegmentedControl, TabBar, TaskListByDay,
+  Button, DateRangePicker, Icon, EmptyTasks, FilterPill, LibraryFilter, LibraryFilterChips, LibraryList, PageHeader, RowSelectBox, ScrollTopButton, SearchField, SegmentedControl, TabBar, TaskListByDay,
   type LibraryFilterValue, type TaskRowData,
 } from "@/design-system";
 import { TODAY, dueDateKey, dueSortKey, inScope, statsForRange, taskGroupsForRange, type StatKey } from "./data";
@@ -87,8 +87,8 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
   const clearSearch = () => { setDraft(""); setQuery(""); setTooShort(false); };
   const libSel = useMemo(() => new Set(libFilter.selected), [libFilter]);
   const libFreq = useMemo(() => new Set(libFilter.freq), [libFilter]);
-  // no search on Bibliothek for now (the toolbar is Status-only), so a Status search doesn't narrow the plans
-  const libTasks = libBase.filter((t) => matchesLibraryFilter(t, libSel, libFreq));
+  // Bibliothek: search (title, tags, receiver …) AND the applied filter
+  const libTasks = libBase.filter((t) => searchMatch(t) && matchesLibraryFilter(t, libSel, libFreq));
   const libFiltered = !!q || libFilter.selected.length > 0 || libFilter.freq.length > 0;
   const resetAll = () => { setLibFilter({ selected: [], freq: [] }); setActive(new Set(statuses.map((s) => s.key))); setType("all"); setDueFilter("all"); clearSearch(); };
 
@@ -228,8 +228,8 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
         />
       </div>
 
-      {/* fixed while scrolling: filters · view switch · search — only on Status for now (user story); Bibliothek / Entwürfe get theirs in own stories */}
-      {tab === "status" && (
+      {/* fixed while scrolling: Status = filters · view switch · search; Bibliothek = search · Filter · view switch in one row; Entwürfe: none yet (own story) */}
+      {(tab === "status" || tab === "library") && (
       <div className="sticky top-0 z-20 -mx-[var(--sp-space-6x)] -mt-[var(--sp-space-4x)] px-[var(--sp-space-6x)] py-[var(--sp-space-3x)] flex flex-col gap-[var(--sp-space-4x)] bg-sp-surface-default shadow-[0_1px_0_var(--sp-border-line)]">
         {/* status filter (toggles, all on by default) · type · view — Status + Handlungsbedarf only */}
         {listTab && (
@@ -294,6 +294,13 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
           />
           {tooShort && <span role="alert" className="sp-text-small text-sp-danger-on-surface">Bitte mindestens 3 Zeichen eingeben und Enter drücken.</span>}
           </div>
+          {/* Bibliothek: Filter button right of the search, view switch at the right end */}
+          {tab === "library" && (<>
+            <LibraryFilter shifts={libTree.shifts} employees={libTree.employees} frequencies={FREQUENCIES} value={libFilter} onApply={setLibFilter} />
+            <div className="ml-auto">
+              <SegmentedControl label="Ansicht" iconOnly options={tabViews} value={shownView} onChange={setView} />
+            </div>
+          </>)}
           {/* selection mode (bulk delete): select all loaded · count · Abbrechen · red delete — right end of the search row */}
           {selectMode && listTab && shownView === "list" && (
             <div role="toolbar" aria-label="Auswahl" className="ml-auto flex flex-wrap items-center gap-[var(--sp-space-3x)]">
@@ -308,6 +315,18 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
             </div>
           )}
         </div>
+        {/* Bibliothek: the applied filter as chips (× removes one) · "n von m Vorlagen" · Alle zurücksetzen — only while a filter is applied */}
+        {tab === "library" && (
+          <LibraryFilterChips
+            shifts={libTree.shifts}
+            employees={libTree.employees}
+            frequencies={FREQUENCIES}
+            value={libFilter}
+            onChange={setLibFilter}
+            shown={libTasks.length}
+            total={libBase.length}
+          />
+        )}
       </div>
       )}
 
