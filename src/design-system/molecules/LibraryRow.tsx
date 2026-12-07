@@ -30,7 +30,7 @@ export function Receiver({ task }: { task: TaskRowData }) {
 
 /** One template in the Bibliothek — the Status row (same grid, 76px, fonts): title + PriorityIndicator / repeat icon + schedule + tags ·
     receiver (name / group · location) · next due date as a neutral DueDateChip (a template has no status; "—" without one) ·
-    solution icon / subtask count · divider · three-dot menu with copy · edit · delete. */
+    solution icon / subtask count "0/n" · divider · three-dot menu with copy · edit · delete. */
 export function LibraryRow({ task, onOpen, onAction }: { task: TaskRowData; onOpen?: () => void; onAction?: (a: TaskAction) => void }) {
   const sol = SOLUTION[task.proof];
   const subs = task.subtaskItems ?? [];
@@ -76,7 +76,8 @@ export function LibraryRow({ task, onOpen, onAction }: { task: TaskRowData; onOp
           </IconHint>
         ) : (
           <IconHint label={`${subs.length} Unteraufgaben`} className="rounded-[var(--sp-radius-2x)] focus-visible:shadow-[var(--sp-focus-brand)]">
-            <span className="sp-text-small text-sp-text-label tabular-nums">{subs.length} Schritte</span>
+            {/* "0/5" like on Status — a template has nothing done yet */}
+            <span className="sp-text-small text-sp-text-label tabular-nums">0/{subs.length}</span>
           </IconHint>
         )}
       </span>

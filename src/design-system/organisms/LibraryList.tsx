@@ -18,7 +18,8 @@ export function LibraryList({ tasks, onOpen, onAction, empty }: LibraryListProps
   if (!tasks.length) return <div className="flex justify-center py-[var(--sp-space-6x)]">{empty ?? <EmptyTasks />}</div>;
   return (
     <div className="overflow-x-auto bg-sp-surface-raised rounded-[var(--sp-radius-3x)]">
-      <div className="min-w-[960px]">
+      {/* same min width as the Status list (TaskListByDay) — columns stay in the same place when switching tabs */}
+      <div className="min-w-[1000px]">
         {tasks.map((t, i) => (
           <Fragment key={t.id}>
             {i > 0 && <hr className="m-0 mx-[var(--sp-space-4x)] border-0 border-t border-solid border-sp-neutral-fill-light" />}
