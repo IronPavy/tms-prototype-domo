@@ -55,7 +55,7 @@ export function TaskListByDay({ overdue, noDue, days, today, onOpen, onAction, s
   const Header = ({ children, tone = "default", count, badge, dayId }: { children: ReactNode; tone?: "default" | "error"; count: number; badge?: string; dayId?: string }) => {
     const sel = dayId ? selectDay?.(dayId) : null;
     return (
-    <h3 className={`flex items-center gap-[var(--sp-space-2x)] m-0 pl-[var(--sp-space-1x)] ${sel ? "pr-[var(--sp-space-4x)]" : "pr-[var(--sp-space-1x)]"}`}>
+    <h3 className={`flex items-center gap-[var(--sp-space-2x)] m-0 pl-[var(--sp-space-1x)] ${sel ? "pr-[calc(var(--sp-space-4x)*2+var(--sp-space-8x))]" : "pr-[var(--sp-space-1x)]"}`}>
       <span className={`sp-text-medium ${tone === "error" ? "text-sp-danger-on-surface" : "text-sp-text-title"}`}>{children}</span>
       {badge && (
         <span className="inline-flex items-center h-5 px-[var(--tms-space-6px)] rounded-[var(--sp-radius-2x)] bg-sp-brand-fill-normal border border-solid border-sp-brand-border-dark sp-text-small-medium text-sp-brand-on-normal">{badge}</span>

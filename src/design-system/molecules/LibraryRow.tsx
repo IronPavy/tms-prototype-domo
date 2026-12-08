@@ -3,12 +3,14 @@ import { DueDateChip } from "./DueDateChip";
 import { IconHint } from "./IconHint";
 import { PriorityIndicator } from "./PriorityIndicator";
 import { ShiftPill } from "./ShiftPill";
-import { SOLUTION, Tags, type TaskRowData } from "./TaskRow";
+import { RowSelectBox } from "./RowSelectBox";
+import { SOLUTION, Tags, type RowSelect, type TaskRowData } from "./TaskRow";
 import { TaskRowMenu, type TaskAction } from "./TaskRowMenu";
 import { TextHint } from "./TextHint";
 
-/** grid of a Bibliothek row — same columns as the Status list (TASK_GRID): task · receiver · due · solution / subtasks · divider · menu */
-export const LIBRARY_GRID = "grid grid-cols-[minmax(220px,1fr)_minmax(180px,240px)_172px_56px_minmax(8px,32px)_1px_32px] items-center gap-x-[var(--sp-space-4x)]";
+/** grid of a Bibliothek row — same columns as the Status list (TASK_GRID): task · receiver · due · solution / subtasks · divider ·
+    delete icon (same place as on Status) · menu (Status keeps that slot empty) */
+export const LIBRARY_GRID = "grid grid-cols-[minmax(220px,1fr)_minmax(180px,240px)_172px_56px_minmax(8px,32px)_1px_32px_32px] items-center gap-x-[var(--sp-space-4x)]";
 
 /** The receiver of a template, like the assignee on Status: the receiver's name on top (person name · shift = ShiftPill + shift name ·
     group = "Gruppe X"), below it in small label text where it belongs: group · location (a group: only the location). No shift hours. */
@@ -30,8 +32,9 @@ export function Receiver({ task }: { task: TaskRowData }) {
 
 /** One template in the Bibliothek — the Status row (same grid, 76px, fonts): title + PriorityIndicator / repeat icon + schedule + tags ·
     receiver (name / group · location) · next due date as a neutral DueDateChip (a template has no status; "—" without one) ·
-    solution icon / subtask count "0/n" · divider · three-dot menu with copy · edit · delete. */
-export function LibraryRow({ task, onOpen, onAction }: { task: TaskRowData; onOpen?: () => void; onAction?: (a: TaskAction) => void }) {
+    solution icon / subtask count "0/n" · divider · delete icon (like Status: starts the selection mode; `select`) or the selection checkbox ·
+    three-dot menu with copy · edit. */
+export function LibraryRow({ task, onOpen, onAction, select }: { task: TaskRowData; onOpen?: () => void; onAction?: (a: TaskAction) => void; select?: RowSelect }) {
   const sol = SOLUTION[task.proof];
   const subs = task.subtaskItems ?? [];
   return (
@@ -40,7 +43,7 @@ export function LibraryRow({ task, onOpen, onAction }: { task: TaskRowData; onOp
       tabIndex={0}
       onClick={onOpen}
       onKeyDown={(e) => { if (e.key === "Enter") onOpen?.(); }}
-      className={`${LIBRARY_GRID} relative h-[76px] px-[var(--sp-space-4x)] cursor-pointer outline-none sp-interactive focus-visible:shadow-[var(--sp-focus-brand)]`}
+      className={`${LIBRARY_GRID} relative h-[76px] px-[var(--sp-space-4x)] cursor-pointer outline-none sp-interactive focus-visible:shadow-[var(--sp-focus-brand)] ${select?.checked && !select.trash ? "bg-sp-selected" : ""}`}
     >
       <span className="flex flex-col gap-[var(--sp-space-1x)] min-w-0">
         <span className="flex items-center gap-[var(--sp-space-2x)] min-w-0">
@@ -82,11 +85,21 @@ export function LibraryRow({ task, onOpen, onAction }: { task: TaskRowData; onOp
         )}
       </span>
 
-      {/* divider: the menu is set apart from the data, like the delete icon on Status */}
+      {/* divider: the actions are set apart from the data, like on Status */}
       <span aria-hidden />
       <span aria-hidden className="w-px h-8 bg-sp-border-line" />
 
-      {onAction ? <TaskRowMenu task={task} actions={["copy", "edit", "delete"]} onAction={onAction} /> : <span />}
+      {/* delete icon (starts the selection mode) / selection checkbox — same column as the delete icon on Status */}
+      {select ? (
+        <RowSelectBox
+          checked={select.checked}
+          onChange={select.onChange}
+          trash={select.trash}
+          trashHint="Vorlage löschen"
+          label={select.trash ? `Vorlage „${task.title}“ löschen` : `Vorlage „${task.title}“ auswählen`}
+        />
+      ) : <span />}
+      {onAction ? <TaskRowMenu task={task} actions={["copy", "edit"]} onAction={onAction} /> : <span />}
     </div>
   );
 }

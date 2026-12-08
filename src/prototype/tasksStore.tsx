@@ -18,10 +18,6 @@ interface TasksStore {
   /** `preset` = values to start a new task with (e.g. a form as solution type) */
   openNewTask: (draftId?: string, preset?: Partial<NewTaskValues>) => void;
   deleteDraft: (id: string) => void;
-  /** delete one or more drafts (asks first, undo in the toast) — `onDeleted` runs after confirming (clear the selection) */
-  deleteDrafts: (ids: string[], onDeleted?: () => void) => void;
-  /** new draft with the same values, title + " (Kopie)", on top of the list */
-  copyDraft: (id: string) => void;
   /** open the task detail modal (centred); `list` = the tasks of the view it was opened from, in display order (Vorherige / Nächste) */
   openDetail: (task: TaskRowData, list?: TaskRowData[]) => void;
   /** apply edits made in the detail modal to the groups of the Tasks page */
@@ -114,10 +110,6 @@ export function TasksProvider({ children, onView }: { children: ReactNode; onVie
   const [modal, setModal] = useState<{ draftId?: string; copy?: NewTaskValues } | null>(null);
   const [deleted, setDeleted] = useState<string[]>([]);
   const [confirmDelete, setConfirmDelete] = useState<{ tasks: TaskRowData[]; onDeleted?: () => void } | null>(null);
-  // drafts: deleted ones are hidden (undo brings them back in place)
-  const [deletedDrafts, setDeletedDrafts] = useState<string[]>([]);
-  const [confirmDrafts, setConfirmDrafts] = useState<{ ids: string[]; onDeleted?: () => void } | null>(null);
-  const liveDrafts = drafts.filter((d) => !deletedDrafts.includes(d.id));
   const [toast, setToast] = useState<{ id: string; message: string; undo?: () => void; noView?: boolean } | null>(null);
   const [counter, setCounter] = useState(1);
   // task detail modal
@@ -141,15 +133,9 @@ export function TasksProvider({ children, onView }: { children: ReactNode; onVie
   const store = useMemo<TasksStore>(() => ({
     created,
     createdStats: created.map((c) => ({ status: c.task.status, location: c.task.location, day: c.day })),
-    drafts: liveDrafts,
+    drafts,
     openNewTask: (draftId, preset) => setModal(preset ? { copy: { ...emptyTask(TODAY), ...preset } } : { draftId }),
     deleteDraft: (id) => setDrafts((d) => d.filter((x) => x.id !== id)),
-    deleteDrafts: (ids, onDeleted) => { if (ids.length) setConfirmDrafts({ ids, onDeleted }); },
-    copyDraft: (id) => setDrafts((d) => {
-      const src = d.find((x) => x.id === id);
-      if (!src) return d;
-      return [{ id: `d-${Date.now()}`, values: { ...src.values, title: `${src.values.title || "Entwurf ohne Titel"} (Kopie)` }, savedAt: stamp(new Date()) }, ...d];
-    }),
     openDetail: (task, list = []) => { setEditing(false); setEditFromList(false); setDetailList(list); setDetail(task); },
     taskAction: (action, task) => {
       if (action === "copy") setModal({ copy: { ...valuesFromTask({ ...task, ...edits[task.id] }), title: `${(edits[task.id]?.title ?? task.title)} (Kopie)` } });
@@ -168,7 +154,7 @@ export function TasksProvider({ children, onView }: { children: ReactNode; onVie
       }),
     })),
     recipientNames: (ids) => ids.flatMap((i) => resolveRecipient(i)?.label ?? []).join(", "),
-  }), [created, drafts, deletedDrafts, edits, subState, deleted]);
+  }), [created, drafts, edits, subState, deleted]);
 
   const send = (v: NewTaskValues) => {
     // every selected employee gets a task of their own; the selected shifts share one task
@@ -289,10 +275,12 @@ export function TasksProvider({ children, onView }: { children: ReactNode; onVie
         const list = confirmDelete.tasks;
         const one = list.length === 1 ? list[0] : null;
         const recurring = list.some((t) => t.recurring && !t.library);
+        // Bibliothek: templates are deleted (tasks already created from them stay)
+        const lib = list.every((t) => t.library);
         const close = () => setConfirmDelete(null);
         return (
           <Modal
-            title={one ? "Aufgabe löschen?" : `${list.length} Aufgaben löschen?`}
+            title={lib ? (one ? "Vorlage löschen?" : `${list.length} Vorlagen löschen?`) : one ? "Aufgabe löschen?" : `${list.length} Aufgaben löschen?`}
             titleSize="h3"
             width={440}
             onClose={close}
@@ -311,7 +299,9 @@ export function TasksProvider({ children, onView }: { children: ReactNode; onVie
                     close();
                     setToast({
                       id: `del-${ids.join("-")}`,
-                      message: one ? `Aufgabe „${one.title}“ gelöscht.` : `${list.length} Aufgaben gelöscht.`,
+                      message: lib
+                        ? (one ? `Vorlage „${one.title}“ gelöscht.` : `${list.length} Vorlagen gelöscht.`)
+                        : one ? `Aufgabe „${one.title}“ gelöscht.` : `${list.length} Aufgaben gelöscht.`,
                       noView: true,
                       undo: () => { setDeleted((d) => d.filter((x) => !ids.includes(x))); setToast(null); },
                     });
@@ -320,6 +310,12 @@ export function TasksProvider({ children, onView }: { children: ReactNode; onVie
               </>
             }
           >
+            {lib ? (
+            <p className="m-0 sp-text-body-standard text-sp-text">
+              {one ? `Möchten Sie die Vorlage „${one.title}“ wirklich löschen? Sie wird` : `Möchten Sie die ${list.length} ausgewählten Vorlagen wirklich löschen? Sie werden`} aus
+              der Bibliothek entfernt – bereits erstellte Aufgaben bleiben bestehen. Direkt danach können Sie das Löschen noch rückgängig machen.
+            </p>
+            ) : (
             <p className="m-0 sp-text-body-standard text-sp-text">
               {one ? `Möchten Sie die Aufgabe „${one.title}“ wirklich löschen? Sie wird` : `Möchten Sie die ${list.length} ausgewählten Aufgaben wirklich löschen? Sie werden`} aus der Liste entfernt
               {list.some((t) => t.status === "done") ? " – einschließlich der abgegebenen Nachweise" : ""}.
@@ -327,47 +323,7 @@ export function TasksProvider({ children, onView }: { children: ReactNode; onVie
               {recurring && one ? " Die Aufgabe wird nur für diesen Tag gelöscht – die Vorlage in der Bibliothek bleibt." : ""}
               {" "}Direkt danach können Sie das Löschen noch rückgängig machen.
             </p>
-          </Modal>
-        );
-      })()}
-      {confirmDrafts && (() => {
-        const ids = confirmDrafts.ids;
-        const one = ids.length === 1 ? drafts.find((d) => d.id === ids[0]) : undefined;
-        const name = one ? one.values.title || "Entwurf ohne Titel" : "";
-        const close = () => setConfirmDrafts(null);
-        return (
-          <Modal
-            title={one ? "Entwurf löschen?" : `${ids.length} Entwürfe löschen?`}
-            titleSize="h3"
-            width={440}
-            onClose={close}
-            footer={
-              <>
-                <Button variant="tertiary" label="Abbrechen" onClick={close} />
-                <Button
-                  variant="primary"
-                  danger
-                  icon="delete"
-                  label="Löschen"
-                  onClick={() => {
-                    setDeletedDrafts((d) => [...d, ...ids]);
-                    confirmDrafts.onDeleted?.();
-                    close();
-                    setToast({
-                      id: `deldraft-${ids.join("-")}`,
-                      message: one ? `Entwurf „${name}“ gelöscht.` : `${ids.length} Entwürfe gelöscht.`,
-                      noView: true,
-                      undo: () => { setDeletedDrafts((d) => d.filter((x) => !ids.includes(x))); setToast(null); },
-                    });
-                  }}
-                />
-              </>
-            }
-          >
-            <p className="m-0 sp-text-body-standard text-sp-text">
-              {one ? `Möchten Sie den Entwurf „${name}“ wirklich löschen?` : `Möchten Sie die ${ids.length} ausgewählten Entwürfe wirklich löschen?`}
-              {" "}Direkt danach können Sie das Löschen noch rückgängig machen.
-            </p>
+            )}
           </Modal>
         );
       })()}

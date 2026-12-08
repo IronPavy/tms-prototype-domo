@@ -17,7 +17,7 @@ export const actionsFor = (status: TaskRowData["status"]): TaskAction[] => (stat
 
 /** Three-dot button at the end of a task row (32px, icon `more`) that opens a menu (SP3 Dropdown Items with Sophis icons).
     Closes on pick, Esc (only the menu) and outside click; clicks never open the task detail behind it. */
-export function TaskRowMenu({ task, onAction, actions }: { task: { title: string; status?: TaskRowData["status"] }; onAction: (action: TaskAction) => void; actions?: TaskAction[] }) {
+export function TaskRowMenu({ task, onAction, actions }: { task: TaskRowData; onAction: (action: TaskAction) => void; actions?: TaskAction[] }) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -61,7 +61,7 @@ export function TaskRowMenu({ task, onAction, actions }: { task: { title: string
         aria-label="Aufgabenaktionen"
         className="p-[var(--sp-space-1x)] bg-sp-surface-raised rounded-[var(--sp-radius-3x)] shadow-[var(--sp-shadow-m)] border border-solid border-sp-border-line"
       >
-        {(actions ?? actionsFor(task.status ?? "open")).map((a) => (
+        {(actions ?? actionsFor(task.status)).map((a) => (
           <MenuListItem key={a} menu inset icon={ITEMS[a].icon} label={ITEMS[a].label} onClick={() => { setOpen(false); onAction(a); }} />
         ))}
       </Popover>
