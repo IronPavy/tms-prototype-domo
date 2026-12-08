@@ -218,9 +218,11 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
           value={tab}
           onChange={setTab}
           tabs={[
-            // user story "Tabs + counters": Status (default) · Bibliothek · Entwürfe — Handlungsbedarf is hidden (code kept, tab id "action")
+            // Status (default) · Handlungsbedarf · Bibliothek · Entwürfe
             // Status = tasks the list shows with every current filter, each task once
             { id: "status", label: "Status", count: statusCount },
+            // overdue tasks with a due date in the period — red badge
+            { id: "action", label: "Handlungsbedarf", count: actionCount, countTone: "error" },
             { id: "library", label: "Bibliothek", count: libBase.length },
             // red tint while there are drafts, grey at 0
             { id: "drafts", label: "Entwürfe", count: drafts.length, countTone: drafts.length > 0 ? "error" : undefined },
@@ -229,7 +231,7 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
       </div>
 
       {/* fixed while scrolling: Status = filters · view switch · search; Bibliothek = search · Filter · view switch in one row; Entwürfe: none yet (own story) */}
-      {(tab === "status" || tab === "library") && (
+      {(listTab || tab === "library") && (
       <div className="sticky top-0 z-20 -mx-[var(--sp-space-6x)] -mt-[var(--sp-space-4x)] px-[var(--sp-space-6x)] py-[var(--sp-space-3x)] flex flex-col gap-[var(--sp-space-4x)] bg-sp-surface-default shadow-[0_1px_0_var(--sp-border-line)]">
         {/* status filter (toggles, all on by default) · type · view — Status + Handlungsbedarf only */}
         {listTab && (

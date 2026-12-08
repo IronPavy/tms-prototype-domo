@@ -114,7 +114,7 @@ Build a component only when a screen needs it.
   + Panel "Coming up" (`UPCOMING` → UpcomingList; ScrollArea fills the row height at xl, max 360px stacked).
 
 - `TasksPage.tsx` (Aufgaben Management › Aufgaben): H1 + Gruppen filter (`ScopeFilters groupsOnly`) + DateRangePicker + "Neue Aufgabe" (primary)
-  · TabBar Status (default) · Bibliothek · Entwürfe (user story "Tabs + counters", Dec 3). Handlungsbedarf is hidden (code kept, tab id `action`).
+  · TabBar Status (default) · Handlungsbedarf · Bibliothek · Entwürfe (user story "Tabs + counters", Dec 3; Handlungsbedarf was hidden for that story and is back since Dec 8, tab id `action`, red count = overdue tasks).
     Counters (`TabBar` shows 0–999, then "999+"): Status = unique tasks the list shows with every filter (`statusCount`); Bibliothek = all plans
     (no active/paused/ended state yet — comes with the Bibliothek story); Entwürfe = drafts, red tint (`countTone="error"`) when > 0, grey at 0.
     Status pill counts are the real list counts (all filters except the pills), so "Alle" = the Status counter — the Dashboard KPI numbers are still synthetic and differ.
