@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Button, DateRangePicker, Icon, EmptyTasks, FilterPill, LibraryFilter, LibraryFilterChips, LibraryList, PageHeader, RowSelectBox, ScrollTopButton, SearchField, SegmentedControl, TabBar, TaskListByDay,
+  Button, DateRangePicker, Icon, EmptyTasks, FilterPill, LibraryFilter, LibraryFilterChips, LibraryList, PageHeader, RowSelectBox, ScrollTopButton, SearchField, SegmentedControl, TabBar, TaskListByDay, TaskRowMenu,
   type LibraryFilterValue, type TaskRowData,
 } from "@/design-system";
 import { TODAY, dueDateKey, dueSortKey, inScope, statsForRange, taskGroupsForRange, type StatKey } from "./data";
@@ -58,7 +58,7 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
   // Aufgaben filters by group only (no Location dropdown here), so a location picked on the Dashboard does not apply
   const fullScope = useScope();
   const scope = useMemo(() => ({ ...fullScope, locations: [] }), [fullScope]);
-  const { created, createdStats, drafts, openNewTask, deleteDraft, recipientNames, openDetail, withEdits, withEditsList, taskAction, deleteTasks } = useTasks();
+  const { created, createdStats, drafts, openNewTask, deleteDrafts, copyDraft, recipientNames, openDetail, withEdits, withEditsList, taskAction, deleteTasks } = useTasks();
 
   // Bibliothek: every template ever created · filter by shift / employee / frequency (applied with "Anwenden")
   const [libFilter, setLibFilter] = useState<LibraryFilterValue>({ selected: [], freq: [] });
@@ -182,6 +182,26 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [selectMode]);
+
+  // Entwürfe — same bulk delete as the task list: delete icon per row starts the selection mode with that draft ticked;
+  // then checkboxes + "Alle auswählen" · "n ausgewählt" · Abbrechen · red "n löschen" above the list. Esc or leaving the tab ends it.
+  const [draftSelect, setDraftSelect] = useState(false);
+  const [draftSel, setDraftSel] = useState<string[]>([]);
+  const exitDraftSelect = () => { setDraftSelect(false); setDraftSel([]); };
+  useEffect(() => { exitDraftSelect(); }, [tab]);
+  useEffect(() => {
+    if (!draftSelect) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector("[role=dialog]")) exitDraftSelect(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [draftSelect]);
+  // drop ids of drafts that are gone (deleted, sent)
+  const draftSelLive = draftSel.filter((id) => drafts.some((d) => d.id === id));
+  const draftAll = draftSelLive.length === 0 ? "none" : draftSelLive.length === drafts.length ? "all" : "some";
+  const toggleDraft = (id: string) => {
+    if (!draftSelect) { setDraftSelect(true); setDraftSel([id]); return; }
+    setDraftSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  };
   // number of overdue tasks (with a due date) in the period — badge of the Handlungsbedarf tab
   const actionCount = allGroups.flatMap((g) => g.tasks).filter((t) => t.status === "overdue" && !t.noDue && inScope(scope, t.location) && searchMatch(t)).length;
   // with an applied search the status chips and the Status tab count only the tasks that match the search text
@@ -392,23 +412,55 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
               </div>
               <div className="flex items-center justify-between gap-[var(--sp-space-2x)] mt-auto">
                 <Button variant="primary" icon="edit" label="Fortsetzen" onClick={() => openNewTask(d.id)} />
-                <Button variant="tertiary" icon="delete" label="Löschen" onClick={() => deleteDraft(d.id)} />
+                <Button variant="tertiary" icon="delete" label="Löschen" onClick={() => deleteDrafts([d.id])} />
               </div>
             </article>
           ))}
         </div>
       ) : tab === "drafts" ? (
-        <div className="flex flex-col bg-sp-surface-raised rounded-[var(--sp-radius-3x)]">
-          {drafts.length ? drafts.map((d, i) => (
-            <div key={d.id} className={`flex items-center gap-[var(--sp-space-4x)] p-[var(--sp-space-4x)] ${i ? "border-0 border-t border-solid border-sp-neutral-fill-light" : ""}`}>
-              <div className="flex flex-col gap-[var(--sp-space-1x)] flex-1 min-w-0">
-                <span className="sp-text-medium text-sp-text truncate">{d.values.title || "Entwurf ohne Titel"}</span>
-                <span className="sp-text-small text-sp-text-label truncate">{recipientNames(d.values.recipients) || "Kein Empfänger"} · Gespeichert {d.savedAt}</span>
-              </div>
-              <Button variant="primary" icon="edit" label="Fortsetzen" onClick={() => openNewTask(d.id)} />
-              <Button variant="tertiary" icon="delete" label="Löschen" onClick={() => deleteDraft(d.id)} />
+        <div className="flex flex-col gap-[var(--sp-space-3x)]">
+          {/* selection mode: same toolbar as on Status, right-aligned above the list */}
+          {draftSelect && (
+            <div role="toolbar" aria-label="Auswahl" className="flex flex-wrap items-center justify-end gap-[var(--sp-space-3x)]">
+              <span className="inline-flex items-center pr-[var(--sp-space-2x)]">
+                <RowSelectBox checked={draftAll === "all"} partial={draftAll === "some"} onChange={() => setDraftSel(draftAll === "all" ? [] : drafts.map((d) => d.id))} label="Alle auswählen" />
+                <span className="sp-text-medium text-sp-text whitespace-nowrap tabular-nums">Alle auswählen ({drafts.length})</span>
+              </span>
+              <span aria-hidden className="w-px h-6 bg-sp-border-line" />
+              <span className="sp-text-medium text-sp-text whitespace-nowrap tabular-nums">{draftSelLive.length} ausgewählt</span>
+              <Button variant="secondary" label="Abbrechen" onClick={exitDraftSelect} />
+              <Button variant="primary" danger icon="delete" label={`${draftSelLive.length} löschen`} disabled={!draftSelLive.length} onClick={() => deleteDrafts(draftSelLive, exitDraftSelect)} />
             </div>
-          )) : <div className="flex justify-center py-[var(--sp-space-6x)]"><EmptyTasks /></div>}
+          )}
+          <div className="flex flex-col bg-sp-surface-raised rounded-[var(--sp-radius-3x)]">
+            {drafts.map((d, i) => {
+              const title = d.values.title || "Entwurf ohne Titel";
+              const on = draftSelLive.includes(d.id);
+              return (
+                <div key={d.id} className={`flex items-center gap-[var(--sp-space-4x)] h-[76px] px-[var(--sp-space-4x)] ${draftSelect && on ? "bg-sp-selected" : ""} ${i ? "border-0 border-t border-solid border-sp-neutral-fill-light" : ""}`}>
+                  <div className="flex flex-col gap-[var(--sp-space-1x)] flex-1 min-w-0">
+                    <span className="sp-text-medium text-sp-text truncate">{title}</span>
+                    <span className="sp-text-small text-sp-text-label truncate">{recipientNames(d.values.recipients) || "Kein Empfänger"} · Gespeichert {d.savedAt}</span>
+                  </div>
+                  <Button variant="primary" icon="edit" label="Fortsetzen" onClick={() => openNewTask(d.id)} />
+                  {/* divider · delete icon (starts the selection) / checkbox · three-dot menu — like the task rows */}
+                  <span aria-hidden className="w-px h-8 bg-sp-border-line" />
+                  <RowSelectBox
+                    trash={!draftSelect}
+                    trashHint="Entwurf löschen"
+                    checked={on}
+                    onChange={() => toggleDraft(d.id)}
+                    label={draftSelect ? `Entwurf „${title}“ auswählen` : `Entwurf „${title}“ löschen`}
+                  />
+                  <TaskRowMenu
+                    task={{ title }}
+                    actions={["edit", "copy", "delete"]}
+                    onAction={(a) => (a === "edit" ? openNewTask(d.id) : a === "copy" ? copyDraft(d.id) : deleteDrafts([d.id]))}
+                  />
+                </div>
+              );
+            })}
+          </div>
         </div>
       ) : (
         /* Bibliothek — all task templates, with the three-dot menu on every row */

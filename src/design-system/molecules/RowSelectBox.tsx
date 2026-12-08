@@ -16,16 +16,18 @@ export interface RowSelectBoxProps {
   disabledHint?: string;
   /** normal list: show the delete icon (red on hover) — a click starts the selection mode with this row ticked */
   trash?: boolean;
+  /** tooltip of the delete icon (default "Aufgabe löschen") */
+  trashHint?: string;
 }
 
 /** Selection control at the end of a task row / day header (32px, clicks never open the task behind it):
     `trash` = Sophis `delete` icon (red on hover / focus, Tooltip "Aufgabe löschen") · otherwise the SP3 Checkbox box (Sophis `checkbox` /
     `checkbox_tristate` / `checkbox_active_filled`, brand when (partly) checked) · hover overlay · Focus Brand ·
     disabled = 35% + SP3 Tooltip with the reason. */
-export function RowSelectBox({ checked, partial, onChange, label, disabled, disabledHint, trash }: RowSelectBoxProps) {
+export function RowSelectBox({ checked, partial, onChange, label, disabled, disabledHint, trash, trashHint }: RowSelectBoxProps) {
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const [hot, setHot] = useState(false);
-  const tip = disabled ? disabledHint : trash ? "Aufgabe löschen" : undefined;
+  const tip = disabled ? disabledHint : trash ? trashHint ?? "Aufgabe löschen" : undefined;
   const show = (el: HTMLElement) => { setHot(true); if (!tip) return; const r = el.getBoundingClientRect(); setPos({ x: r.left + r.width / 2, y: r.top }); };
   const hide = () => { setPos(null); setHot(false); };
   const on = checked || partial;
