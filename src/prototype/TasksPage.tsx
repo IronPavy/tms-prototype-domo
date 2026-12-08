@@ -116,7 +116,8 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
   // endless list, like the live app: the first PAGE tasks, then the next page while scrolling to the end
   const [shown, setShown] = useState(PAGE);
   const listKey = [tab, [...active].join(), type, dueFilter, query, JSON.stringify(period), JSON.stringify(scope), shownView].join("|");
-  useEffect(() => { setShown(PAGE); setSelected([]); setSelectMode(false); }, [listKey]);
+  // any filter change (Bibliothek filter included) leaves the selection mode
+  useEffect(() => { setShown(PAGE); setSelected([]); setSelectMode(false); }, [listKey, libFilter]);
   const loadRef = useRef<HTMLDivElement>(null);
   const more = shown < listOrder.length;
   useEffect(() => {
@@ -153,6 +154,17 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
     checked: selected.includes(t.id),
     disabled: !deletable(t),
     disabledHint: "Erledigte Aufgaben mit Nachweis können nicht gelöscht werden",
+    onChange: () => {
+      if (!selectMode) { setSelectMode(true); setSelected([t.id]); return; }
+      toggleIds([t.id], !selected.includes(t.id));
+    },
+  });
+  // Bibliothek: the same selection mode — delete icon per template, then checkboxes; every template can be deleted, all are shown at once
+  const libSelected = libTasks.filter((t) => selected.includes(t.id));
+  const libAllState = stateOf(libTasks.map((t) => t.id));
+  const libRowSelect = (t: TaskRowData) => ({
+    trash: !selectMode,
+    checked: selected.includes(t.id),
     onChange: () => {
       if (!selectMode) { setSelectMode(true); setSelected([t.id]); return; }
       toggleIds([t.id], !selected.includes(t.id));
@@ -218,9 +230,11 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
           value={tab}
           onChange={setTab}
           tabs={[
-            // user story "Tabs + counters": Status (default) · Bibliothek · Entwürfe — Handlungsbedarf is hidden (code kept, tab id "action")
+            // Status (default) · Handlungsbedarf · Bibliothek · Entwürfe
             // Status = tasks the list shows with every current filter, each task once
             { id: "status", label: "Status", count: statusCount },
+            // overdue tasks with a due date in the period — red badge
+            { id: "action", label: "Handlungsbedarf", count: actionCount, countTone: "error" },
             { id: "library", label: "Bibliothek", count: libBase.length },
             // red tint while there are drafts, grey at 0
             { id: "drafts", label: "Entwürfe", count: drafts.length, countTone: drafts.length > 0 ? "error" : undefined },
@@ -229,7 +243,7 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
       </div>
 
       {/* fixed while scrolling: Status = filters · view switch · search; Bibliothek = search · Filter · view switch in one row; Entwürfe: none yet (own story) */}
-      {(tab === "status" || tab === "library") && (
+      {(listTab || tab === "library") && (
       <div className="sticky top-0 z-20 -mx-[var(--sp-space-6x)] -mt-[var(--sp-space-4x)] px-[var(--sp-space-6x)] py-[var(--sp-space-3x)] flex flex-col gap-[var(--sp-space-4x)] bg-sp-surface-default shadow-[0_1px_0_var(--sp-border-line)]">
         {/* status filter (toggles, all on by default) · type · view — Status + Handlungsbedarf only */}
         {listTab && (
@@ -297,9 +311,23 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
           {/* Bibliothek: Filter button right of the search, view switch at the right end */}
           {tab === "library" && (<>
             <LibraryFilter shifts={libTree.shifts} employees={libTree.employees} frequencies={FREQUENCIES} value={libFilter} onApply={setLibFilter} />
-            <div className="ml-auto">
-              <SegmentedControl label="Ansicht" iconOnly options={tabViews} value={shownView} onChange={setView} />
-            </div>
+            {/* while selecting, the selection toolbar takes the place of the view switch (like Status) */}
+            {selectMode && shownView === "list" ? (
+              <div role="toolbar" aria-label="Auswahl" className="ml-auto flex flex-wrap items-center gap-[var(--sp-space-3x)]">
+                <span className="inline-flex items-center pr-[var(--sp-space-2x)]">
+                  <RowSelectBox checked={libAllState === "all"} partial={libAllState === "some"} onChange={() => toggleIds(libTasks.map((t) => t.id), libAllState !== "all")} label="Alle auswählen" />
+                  <span className="sp-text-medium text-sp-text whitespace-nowrap tabular-nums">Alle auswählen ({libTasks.length})</span>
+                </span>
+                <span aria-hidden className="w-px h-6 bg-sp-border-line" />
+                <span className="sp-text-medium text-sp-text whitespace-nowrap tabular-nums">{libSelected.length} ausgewählt</span>
+                <Button variant="secondary" label="Abbrechen" onClick={exitSelect} />
+                <Button variant="primary" danger icon="delete" label={`${libSelected.length} löschen`} disabled={!libSelected.length} onClick={() => deleteTasks(libSelected, exitSelect)} />
+              </div>
+            ) : (
+              <div className="ml-auto">
+                <SegmentedControl label="Ansicht" iconOnly options={tabViews} value={shownView} onChange={setView} />
+              </div>
+            )}
           </>)}
           {/* selection mode (bulk delete): select all loaded · count · Abbrechen · red delete — right end of the search row */}
           {selectMode && listTab && shownView === "list" && (
@@ -413,6 +441,7 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
         <LibraryList
           tasks={libTasks}
           onOpen={(t) => openDetail(t, libTasks)}
+          select={libRowSelect}
           onAction={taskAction}
           empty={
             <EmptyTasks

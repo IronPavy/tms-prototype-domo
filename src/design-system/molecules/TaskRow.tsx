@@ -96,7 +96,7 @@ export const SOLUTION: Record<TaskProof, { label: string; icon: IconName }> = {
 };
 
 /** grid shared by the rows (and any header) — task · assignee · due · subtasks · solution */
-export const TASK_GRID = "grid grid-cols-[minmax(220px,1fr)_minmax(180px,240px)_172px_56px_minmax(8px,32px)_1px_32px] items-center gap-x-[var(--sp-space-4x)]";
+export const TASK_GRID = "grid grid-cols-[minmax(220px,1fr)_minmax(180px,240px)_172px_56px_minmax(8px,32px)_1px_32px_32px] items-center gap-x-[var(--sp-space-4x)]";
 
 export const STATUS_ICON: Record<TaskStatus, IconName> = { done: "check", missed: "close_circle", open: "folder", overdue: "warning" };
 
@@ -238,6 +238,8 @@ export function TaskRow({ task, onOpen, onAction, select }: { task: TaskRowData;
       {select ? (
         <RowSelectBox checked={select.checked} onChange={select.onChange} disabled={select.disabled} disabledHint={select.disabledHint} trash={select.trash} label={select.trash ? `Aufgabe „${task.title}“ löschen` : `Aufgabe „${task.title}“ auswählen`} />
       ) : onAction ? <RowDeleteButton title={task.title} onClick={() => onAction("delete")} /> : <span />}
+      {/* empty slot = where the Bibliothek row has its three-dot menu, so both lists keep the same column positions */}
+      <span aria-hidden />
     </div>
   );
 }

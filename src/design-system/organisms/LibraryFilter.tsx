@@ -245,19 +245,24 @@ export function LibraryFilter({ shifts, employees, frequencies, value, onApply }
   );
 }
 
-/** the applied filter as one chip per choice — a fully ticked Standort / Gruppe is ONE chip (not every shift / person below it);
-    a shift whose name exists at several Standorte gets " · <Standort>" */
+/** the applied filter as one chip per ticked shift / person — a ticked Standort or Gruppe lists exactly the shifts / people in it
+    (nothing from other Standorte). A name that exists more than once gets " · <Gruppe>", and " · <Standort>" if that is still not unique. */
 function appliedChips(value: LibraryFilterValue, trees: TreeLocation[][], frequencies: { id: string; label: string }[]) {
   const sel = new Set(value.selected);
   const chips: { key: string; label: string; node?: TreeNode; tree?: TreeLocation[] }[] = [];
   for (const tree of trees) {
-    const names = tree.flatMap((l) => l.groups.flatMap((g) => g.items.map((i) => i.label)));
+    const all = tree.flatMap((l) => l.groups.flatMap((g) => g.items.map((i) => ({ name: i.label, group: g.label }))));
+    const count = (f: (x: (typeof all)[number]) => boolean) => all.filter(f).length;
     for (const l of tree) {
-      if (sel.has(l.key)) { chips.push({ key: l.key, label: l.label, node: l, tree }); continue; }
       for (const g of l.groups) {
-        if (sel.has(g.key)) { chips.push({ key: g.key, label: `${g.label} · ${l.label}`, node: g, tree }); continue; }
         for (const i of g.items) {
-          if (sel.has(i.key)) chips.push({ key: i.key, label: names.filter((n) => n === i.label).length > 1 ? `${i.label} · ${l.label}` : i.label, node: i, tree });
+          if (!sel.has(i.key)) continue;
+          // shift labels may already carry the Gruppe ("Frühschicht · Küche") — never repeat it
+          const withGroup = i.label.endsWith(g.label) ? i.label : `${i.label} · ${g.label}`;
+          const label = count((x) => x.name === i.label) === 1 ? i.label
+            : count((x) => x.name === i.label && x.group === g.label) === 1 && withGroup !== i.label ? withGroup
+            : `${withGroup} · ${l.label}`;
+          chips.push({ key: i.key, label, node: i, tree });
         }
       }
     }
@@ -265,6 +270,9 @@ function appliedChips(value: LibraryFilterValue, trees: TreeLocation[][], freque
   for (const f of frequencies) if (value.freq.includes(f.id)) chips.push({ key: `freq:${f.id}`, label: f.label });
   return chips;
 }
+
+/** chips shown before "+n weitere" */
+const CHIP_LIMIT = 8;
 
 export interface LibraryFilterChipsProps {
   shifts: TreeLocation[];
@@ -281,7 +289,11 @@ export interface LibraryFilterChipsProps {
     Chips = SP3 chip look; "Alle zurücksetzen" = SP3 Link (neutral light fill + border, Small Medium, close 12). Nothing is rendered without an applied filter. */
 export function LibraryFilterChips({ shifts, employees, frequencies, value, onChange, shown, total }: LibraryFilterChipsProps) {
   const chips = appliedChips(value, [shifts, employees], frequencies);
+  // a whole Standort can mean many chips: the first CHIP_LIMIT, then "+n weitere" shows the rest ("Weniger anzeigen" folds them again)
+  const [all, setAll] = useState(false);
   if (!chips.length) return null;
+  const hidden = all ? 0 : Math.max(0, chips.length - CHIP_LIMIT);
+  const visible = hidden ? chips.slice(0, CHIP_LIMIT) : chips;
   const remove = (c: (typeof chips)[number]) => {
     if (!c.node || !c.tree) { onChange({ ...value, freq: value.freq.filter((f) => `freq:${f}` !== c.key) }); return; }
     const sel = new Set(value.selected);
@@ -292,7 +304,7 @@ export function LibraryFilterChips({ shifts, employees, frequencies, value, onCh
     <div role="group" aria-label="Aktive Filter" className="flex flex-wrap items-center gap-x-[var(--sp-space-3x)] gap-y-[var(--sp-space-2x)] w-full">
       <span className="sp-text-standard text-sp-text-label tabular-nums whitespace-nowrap">{shown} von {total} Vorlagen</span>
       <span aria-hidden className="w-px h-4 bg-sp-border-line" />
-      {chips.map((c) => (
+      {visible.map((c) => (
         <span key={c.key} className="inline-flex items-center h-6 pl-[var(--sp-space-2x)] pr-[var(--sp-space-1x)] gap-[var(--sp-space-1x)] rounded-[var(--sp-radius-pill)] bg-sp-neutral-fill-light border border-solid border-sp-neutral-border-light sp-text-small-medium text-sp-text whitespace-nowrap">
           {c.label}
           <button
@@ -305,6 +317,16 @@ export function LibraryFilterChips({ shifts, employees, frequencies, value, onCh
           </button>
         </span>
       ))}
+      {(hidden > 0 || (all && chips.length > CHIP_LIMIT)) && (
+        <button
+          type="button"
+          aria-expanded={all}
+          onClick={() => setAll((a) => !a)}
+          className="inline-flex items-center h-6 px-[var(--sp-space-2x)] rounded-[var(--sp-radius-pill)] bg-transparent border border-solid border-sp-neutral-border-light sp-text-small-medium text-sp-text cursor-pointer whitespace-nowrap tabular-nums outline-none sp-interactive focus-visible:shadow-[var(--sp-focus-brand)]"
+        >
+          {hidden > 0 ? `+${hidden} weitere` : "Weniger anzeigen"}
+        </button>
+      )}
       <Link role="button" tabIndex={0} onClick={() => onChange({ selected: [], freq: [] })} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onChange({ selected: [], freq: [] }); } }}>
         Alle zurücksetzen
       </Link>

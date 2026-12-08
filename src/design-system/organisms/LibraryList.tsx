@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { EmptyTasks } from "../molecules/EmptyTasks";
 import { LibraryRow } from "../molecules/LibraryRow";
-import type { TaskRowData } from "../molecules/TaskRow";
+import type { RowSelect, TaskRowData } from "../molecules/TaskRow";
 import type { TaskAction } from "../molecules/TaskRowMenu";
 
 export interface LibraryListProps {
@@ -10,11 +10,13 @@ export interface LibraryListProps {
   onAction?: (action: TaskAction, task: TaskRowData) => void;
   /** shown when `tasks` is empty (host adds a reset button) */
   empty?: React.ReactNode;
+  /** bulk delete: delete icon per row, or the selection checkbox while selecting (like Status) */
+  select?: (task: TaskRowData) => RowSelect;
 }
 
 /** Bibliothek: every task template ever created, one SP3 "Card" Filled (surface/raised, radius 3x) with 76px rows separated by a light line.
     Scrolls horizontally below ~960px. */
-export function LibraryList({ tasks, onOpen, onAction, empty }: LibraryListProps) {
+export function LibraryList({ tasks, onOpen, onAction, empty, select }: LibraryListProps) {
   if (!tasks.length) return <div className="flex justify-center py-[var(--sp-space-6x)]">{empty ?? <EmptyTasks />}</div>;
   return (
     <div className="overflow-x-auto bg-sp-surface-raised rounded-[var(--sp-radius-3x)]">
@@ -23,7 +25,7 @@ export function LibraryList({ tasks, onOpen, onAction, empty }: LibraryListProps
         {tasks.map((t, i) => (
           <Fragment key={t.id}>
             {i > 0 && <hr className="m-0 mx-[var(--sp-space-4x)] border-0 border-t border-solid border-sp-neutral-fill-light" />}
-            <LibraryRow task={t} onOpen={() => onOpen?.(t)} onAction={onAction && ((a) => onAction(a, t))} />
+            <LibraryRow task={t} onOpen={() => onOpen?.(t)} onAction={onAction && ((a) => onAction(a, t))} select={select?.(t)} />
           </Fragment>
         ))}
       </div>

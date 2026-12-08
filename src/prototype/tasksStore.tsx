@@ -275,10 +275,12 @@ export function TasksProvider({ children, onView }: { children: ReactNode; onVie
         const list = confirmDelete.tasks;
         const one = list.length === 1 ? list[0] : null;
         const recurring = list.some((t) => t.recurring && !t.library);
+        // Bibliothek: templates are deleted (tasks already created from them stay)
+        const lib = list.every((t) => t.library);
         const close = () => setConfirmDelete(null);
         return (
           <Modal
-            title={one ? "Aufgabe löschen?" : `${list.length} Aufgaben löschen?`}
+            title={lib ? (one ? "Vorlage löschen?" : `${list.length} Vorlagen löschen?`) : one ? "Aufgabe löschen?" : `${list.length} Aufgaben löschen?`}
             titleSize="h3"
             width={440}
             onClose={close}
@@ -297,7 +299,9 @@ export function TasksProvider({ children, onView }: { children: ReactNode; onVie
                     close();
                     setToast({
                       id: `del-${ids.join("-")}`,
-                      message: one ? `Aufgabe „${one.title}“ gelöscht.` : `${list.length} Aufgaben gelöscht.`,
+                      message: lib
+                        ? (one ? `Vorlage „${one.title}“ gelöscht.` : `${list.length} Vorlagen gelöscht.`)
+                        : one ? `Aufgabe „${one.title}“ gelöscht.` : `${list.length} Aufgaben gelöscht.`,
                       noView: true,
                       undo: () => { setDeleted((d) => d.filter((x) => !ids.includes(x))); setToast(null); },
                     });
@@ -306,6 +310,12 @@ export function TasksProvider({ children, onView }: { children: ReactNode; onVie
               </>
             }
           >
+            {lib ? (
+            <p className="m-0 sp-text-body-standard text-sp-text">
+              {one ? `Möchten Sie die Vorlage „${one.title}“ wirklich löschen? Sie wird` : `Möchten Sie die ${list.length} ausgewählten Vorlagen wirklich löschen? Sie werden`} aus
+              der Bibliothek entfernt – bereits erstellte Aufgaben bleiben bestehen. Direkt danach können Sie das Löschen noch rückgängig machen.
+            </p>
+            ) : (
             <p className="m-0 sp-text-body-standard text-sp-text">
               {one ? `Möchten Sie die Aufgabe „${one.title}“ wirklich löschen? Sie wird` : `Möchten Sie die ${list.length} ausgewählten Aufgaben wirklich löschen? Sie werden`} aus der Liste entfernt
               {list.some((t) => t.status === "done") ? " – einschließlich der abgegebenen Nachweise" : ""}.
@@ -313,6 +323,7 @@ export function TasksProvider({ children, onView }: { children: ReactNode; onVie
               {recurring && one ? " Die Aufgabe wird nur für diesen Tag gelöscht – die Vorlage in der Bibliothek bleibt." : ""}
               {" "}Direkt danach können Sie das Löschen noch rückgängig machen.
             </p>
+            )}
           </Modal>
         );
       })()}
