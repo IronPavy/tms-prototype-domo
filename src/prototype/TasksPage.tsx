@@ -445,7 +445,8 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
           onAction={taskAction}
           empty={
             <EmptyTasks
-              text={q ? `Keine Aufgaben für „${shownQuery}“ gefunden.` : "Keine Aufgaben gefunden."}
+              title="Keine Vorlagen"
+              text={q ? `Keine Vorlagen für „${shownQuery}“ gefunden.` : "Keine Vorlagen gefunden."}
               action={libFiltered ? <Button variant="primary" label="Zurücksetzen" onClick={resetAll} /> : undefined}
             />
           }
