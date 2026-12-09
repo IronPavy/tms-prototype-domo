@@ -47,6 +47,8 @@
   --tms-toast-min-width: 280px;
   --tms-toast-max-width: 480px;
   --tms-dropdown-width: 200px;   /* header dropdowns (Gruppen / Standort): button and open list share it */
+  --tms-dropdown-min-height: 160px; /* open header dropdown list, search included — keeps its size while a search narrows it */
+  --tms-dropdown-max-height: 320px; /* the rows scroll below the search past this */
 }
 
 @theme inline {

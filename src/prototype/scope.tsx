@@ -38,8 +38,9 @@ export function ScopeProvider({ children }: { children: ReactNode }) {
 export const useScope = () => useContext(ScopeContext).scope;
 
 /** Groups + Location dropdowns for the page header (left of the period picker): multi-select lists that filter the page.
-    Locations offered = those of the selected groups; picks outside them are dropped when the groups change.
-    `groupsOnly` (Aufgaben): no Location dropdown; all groups start ticked and at least one stays selected. */
+    Nothing ticked = placeholder "Alle Gruppen" / "Alle Standorte" and the page shows everything; ticked = only those.
+    Gruppen has a search. Locations offered = where the selected groups work; picks outside them are dropped when the groups change.
+    `groupsOnly` (Aufgaben): no Location dropdown. */
 export function ScopeFilters({ groupsOnly = false }: { groupsOnly?: boolean } = {}) {
   const { scope, setScope } = useContext(ScopeContext);
   return (
@@ -56,8 +57,10 @@ export function ScopeFilters({ groupsOnly = false }: { groupsOnly?: boolean } = 
         label="Gruppen"
         icon="user_group"
         allLabel="Alle Gruppen"
-        preselectAll={groupsOnly}
-        options={ORG_GROUPS}
+        searchable
+        searchPlaceholder="Gruppe suchen"
+        noResults="Keine Gruppen gefunden"
+        options={ORG_GROUPS.map(({ id, label }) => ({ id, label }))}
         value={scope.groups}
         onChange={(groups) => setScope({
           groups,

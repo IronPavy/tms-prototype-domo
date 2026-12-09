@@ -3,6 +3,7 @@ import { Button } from "../atoms/Button";
 import { Checkbox } from "../atoms/Checkbox";
 import { Icon } from "../atoms/Icon";
 import { Link } from "../atoms/Link";
+import { CheckboxBase } from "../atoms/CheckboxBase";
 import { SearchField } from "../atoms/SearchField";
 import { Popover } from "../molecules/Popover";
 import { SegmentedControl } from "../molecules/SegmentedControl";
@@ -92,7 +93,7 @@ function Tree({ tree, sel, q, raw, onToggle }: { tree: TreeLocation[]; sel: Set<
               onClick={() => onToggle(n, tree)}
               className="flex items-center justify-center shrink-0 size-8 p-0 border-0 bg-transparent rounded-[var(--sp-radius-2x)] cursor-pointer sp-interactive outline-none focus-visible:shadow-[var(--sp-focus-brand)]"
             >
-              <Icon size={24} name={checked ? "checkbox_active_filled" : partial ? "checkbox_tristate" : "checkbox"} color={checked || partial ? "var(--sp-brand-on-surface)" : "var(--sp-icon)"} />
+              <CheckboxBase checked={checked} partial={partial} />
             </button>
             {/* the rest of the row folds / unfolds (a leaf row ticks instead) */}
             <button
