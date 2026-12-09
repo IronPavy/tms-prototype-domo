@@ -405,10 +405,10 @@ export default function StyleguidePage() {
               <MenuListItem label="Disabled" disabled />
             </div>
           </Specimen>
-          <Specimen name="MultiSelectDropdown" spec="<MultiSelectDropdown label icon options value onChange allLabel /> — empty value = all; header Groups / Location filter">
+          <Specimen name="MultiSelectDropdown" spec="<MultiSelectDropdown label icon options value onChange allLabel searchable? /> — nothing ticked = placeholder (shows all), first pick + “+N”; header Gruppen / Standort filter">
             <div className="h-56">
               <MultiSelectDropdown
-                label="Location" icon="pin" allLabel="All locations" value={sgMulti} onChange={setSgMulti}
+                label="Location" icon="pin" allLabel="All locations" value={sgMulti} onChange={setSgMulti} searchable searchPlaceholder="Search location"
                 options={[{ id: "a", label: "Frankfurt" }, { id: "b", label: "München" }, { id: "c", label: "Hamburg" }]}
               />
             </div>

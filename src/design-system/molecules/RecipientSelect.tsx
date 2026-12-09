@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../atoms/Button";
+import { CheckboxBase } from "../atoms/CheckboxBase";
 import { Icon } from "../atoms/Icon";
 import { SearchField } from "../atoms/SearchField";
 import { Popover } from "./Popover";
@@ -30,7 +31,8 @@ interface Leaf { id: string; label: string; group: string; location: string; shi
 const btn = "flex items-center border-0 bg-transparent cursor-pointer sp-interactive outline-none focus-visible:shadow-[var(--sp-focus-brand)]";
 
 function Check({ state }: { state: "on" | "partial" | "off" }) {
-  return <Icon size={24} name={state === "on" ? "checkbox_active_filled" : state === "partial" ? "checkbox_tristate" : "checkbox"} color={state === "off" ? "var(--sp-icon)" : "var(--sp-brand-on-surface)"} />;
+  // SP3 .Checkbox Base, centred where the old 24px icon sat
+  return <span className="flex items-center justify-center shrink-0 size-6"><CheckboxBase checked={state === "on"} partial={state === "partial"} /></span>;
 }
 
 /** Recipient picker. Field = "Input Dropdown" (chips with only the person / shift name, chevron flips up while open, brand border).

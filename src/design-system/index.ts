@@ -7,6 +7,7 @@ export * from "./atoms/Tooltip";
 export * from "./atoms/TextField";
 export * from "./atoms/Switch";
 export * from "./atoms/Checkbox";
+export * from "./atoms/CheckboxBase";
 export * from "./atoms/Radio";
 export * from "./atoms/ProgressBar";
 export * from "./atoms/StatusDot";

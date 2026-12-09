@@ -14,33 +14,66 @@ export const HEADER = {
   userEmail: "m.potsch@gmail.com",
 };
 
-/* ─── Scope: groups → locations ──────────────────────────────── */
-
-export const ORG_GROUPS = [
-  { id: "a", label: "Gruppe A" },
-  { id: "b", label: "Gruppe B" },
-];
+/* ─── Scope: locations · groups ──────────────────────────────── */
 
 /** `weight` = share of the company's tasks (sums to 1) — scales the KPI numbers when a scope is selected */
 export const LOCATIONS = [
-  { id: "frankfurt", label: "Frankfurt", group: "a", weight: 0.4 },
-  { id: "muenchen",  label: "München",   group: "a", weight: 0.3 },
-  { id: "hamburg",   label: "Hamburg",   group: "b", weight: 0.2 },
-  { id: "koeln",     label: "Köln",      group: "b", weight: 0.1 },
+  { id: "frankfurt", label: "Frankfurt", weight: 0.4 },
+  { id: "muenchen",  label: "München",   weight: 0.3 },
+  { id: "hamburg",   label: "Hamburg",   weight: 0.2 },
+  { id: "koeln",     label: "Köln",      weight: 0.1 },
 ];
 
-/** Page scope picked in the header dropdowns — an empty list = all */
+/** Groups (teams) of the company and the locations they work at — the header "Gruppen" dropdown (id = name).
+    Küche · Service · Shop · Reinigung carry the mock tasks; the others are made up so the dropdown shows a long,
+    searchable list (picking only those leaves the lists empty). `weight` = share of the tasks (scales the KPI numbers). */
+export const ORG_GROUPS: { id: string; label: string; locations: string[]; weight: number }[] = [
+  { label: "Bäckerei",     locations: ["hamburg"],                                   weight: 0 },
+  { label: "Bar",          locations: ["hamburg"],                                   weight: 0 },
+  { label: "Empfang",      locations: ["muenchen"],                                  weight: 0 },
+  { label: "Haustechnik",  locations: ["frankfurt", "muenchen", "hamburg", "koeln"], weight: 0 },
+  { label: "Kasse",        locations: ["frankfurt"],                                 weight: 0 },
+  { label: "Küche",        locations: ["muenchen", "hamburg", "koeln"],              weight: 0.35 },
+  { label: "Lager",        locations: ["frankfurt", "koeln"],                        weight: 0 },
+  { label: "Lieferdienst", locations: ["koeln"],                                     weight: 0 },
+  { label: "Reinigung",    locations: ["frankfurt", "muenchen"],                     weight: 0.3 },
+  { label: "Service",      locations: ["muenchen", "hamburg"],                       weight: 0.2 },
+  { label: "Shop",         locations: ["frankfurt"],                                 weight: 0.15 },
+  { label: "Spülküche",    locations: ["muenchen", "koeln"],                         weight: 0 },
+  { label: "Tankstelle",   locations: ["frankfurt"],                                 weight: 0 },
+  { label: "Verwaltung",   locations: ["frankfurt", "muenchen", "hamburg", "koeln"], weight: 0 },
+].map((g) => ({ id: g.label, ...g }));
+
+/** Page scope picked in the header dropdowns — an empty list = all (nothing ticked: "Alle Gruppen" / "Alle Standorte") */
 export interface Scope { groups: string[]; locations: string[] }
 export const ALL_SCOPE: Scope = { groups: [], locations: [] };
 
-/** locations of the selected groups (all when no group is selected) — the Location dropdown options */
-export const locationsInGroups = (groups: string[]) => LOCATIONS.filter((l) => !groups.length || groups.includes(l.group));
+/** locations where the selected groups work (all when no group is selected) — the Location dropdown options */
+export const locationsInGroups = (groups: string[]) =>
+  LOCATIONS.filter((l) => !groups.length || ORG_GROUPS.some((g) => groups.includes(g.id) && g.locations.includes(l.id)));
 /** locations the page currently shows */
 export const scopedLocations = (s: Scope) => locationsInGroups(s.groups).filter((l) => !s.locations.length || s.locations.includes(l.id));
-/** is the item (location id or label) inside the scope? */
-export const inScope = (s: Scope, location?: string) =>
-  !location || scopedLocations(s).some((l) => l.id === location || l.label === location);
-const scopeShare = (s: Scope) => scopedLocations(s).reduce((n, l) => n + l.weight, 0);
+/** a task for everyone belongs to every group */
+const EVERYONE = "Alle Mitarbeitende";
+/** group of a person (by name) — Dashboard rows only carry the person */
+export const groupOfPerson = (name?: string) => (name ? PEOPLE.find((p) => name.startsWith(p.label))?.team : undefined);
+/** is the item inside the scope? `location` = id or label · `groups` = the item's group(s) (none = not tied to a group, always in) */
+export const inScope = (s: Scope, location?: string, groups: (string | undefined)[] = []) => {
+  const g = groups.filter((x): x is string => !!x);
+  const groupOk = !s.groups.length || !g.length || g.includes(EVERYONE) || g.some((x) => s.groups.includes(x));
+  const locOk = !location || !s.locations.length || LOCATIONS.some((l) => s.locations.includes(l.id) && (l.id === location || l.label === location));
+  return groupOk && locOk;
+};
+/** groups of a task row: its team (a shift task: the groups of its shifts) + the groups of the other assignees */
+export const taskGroups = (t: Pick<TaskRowData, "team" | "person" | "shifts" | "others">) =>
+  [t.team && t.team !== "Dienstplan" ? t.team : groupOfPerson(t.person), ...(t.shifts ?? []).map((x) => x.group), ...(t.others ?? []).map((o) => o.sub)]
+    .filter((x): x is string => !!x);
+/** a task row inside the scope (location + groups) */
+export const taskInScope = (s: Scope, t: Pick<TaskRowData, "team" | "person" | "shifts" | "others" | "location">) => inScope(s, t.location, taskGroups(t));
+/** share of the company's tasks in the scope: picked locations × picked groups (a group's weight already holds its locations) */
+const scopeShare = (s: Scope) =>
+  LOCATIONS.filter((l) => !s.locations.length || s.locations.includes(l.id)).reduce((n, l) => n + l.weight, 0) *
+  (s.groups.length ? ORG_GROUPS.filter((g) => s.groups.includes(g.id)).reduce((n, g) => n + g.weight, 0) : 1);
 
 export const NAV_SECTIONS: NavSection[] = [
   { id: "overview", label: "Übersicht", icon: "home" },
@@ -92,7 +125,7 @@ function withAllTasks(statuses: StatDef[]): StatDef[] {
 /** Mock numbers per period: the current week shows the reference values; other periods
     scale with their length (vs. 7 days) and vary deterministically with the start date. */
 /** tasks created in the prototype (New task modal) — counted in the KPIs */
-export interface CreatedStat { status: TaskRowData["status"]; location?: string; day: Date }
+export interface CreatedStat { status: TaskRowData["status"]; location?: string; groups?: string[]; day: Date }
 
 export function statsForRange(range: DateRange, scope: Scope = ALL_SCOPE, created: CreatedStat[] = []): StatDef[] {
   const monday = startOfWeek(TODAY);
@@ -111,12 +144,12 @@ export function statsForRange(range: DateRange, scope: Scope = ALL_SCOPE, create
     if (share >= 1) return { ...s, value, people };
     // current week: Overdue is exactly the attention items of the scope, so card and list agree
     const items = thisWeek && s.key === "overdue"
-      ? ATTENTION_ITEMS.filter((a) => a.kpi === s.key && inScope(scope, a.location)) : null;
+      ? ATTENTION_ITEMS.filter((a) => a.kpi === s.key && inScope(scope, a.location, [groupOfPerson(a.meta.split(" · ").pop())])) : null;
     const scaled = items ? items.length : Math.round(value * share);
     return { ...s, value: scaled, people: items ? new Set(items.map((a) => a.meta.split(" · ").pop())).size : Math.min(scaled, Math.max(scaled ? 1 : 0, Math.round(people * Math.sqrt(share)))) };
   });
   // tasks created in the prototype count too
-  const mine = created.filter((c) => inScope(scope, c.location) && diffDays(startOfDay(range.start), c.day) >= 0 && diffDays(c.day, range.end) >= 0);
+  const mine = created.filter((c) => inScope(scope, c.location, c.groups) && diffDays(startOfDay(range.start), c.day) >= 0 && diffDays(c.day, range.end) >= 0);
   return withAllTasks(base.map((s) => {
     const n = mine.filter((c) => c.status === s.key).length;
     return n ? { ...s, value: s.value + n, people: s.people + 1 } : s;
@@ -317,9 +350,10 @@ function split(n: number, weights: number[]) {
     so By team always adds up to the cards. Sorted lowest share done first (needs attention on top). */
 export function teamsForRange(range: DateRange, scope: Scope = ALL_SCOPE): TeamRow[] {
   const stats = statsForRange(range, scope);
-  const rows: TeamRow[] = TEAM_WEIGHTS.map((t) => ({ id: t.id, team: t.team, counts: {} }));
+  const teams = TEAM_WEIGHTS.filter((t) => !scope.groups.length || scope.groups.includes(t.team));
+  const rows: TeamRow[] = teams.map((t) => ({ id: t.id, team: t.team, counts: {} }));
   for (const k of DUE_KEYS) {
-    const parts = split(stats.find((s) => s.key === k)!.value, TEAM_WEIGHTS.map((t) => t.w[k]));
+    const parts = split(stats.find((s) => s.key === k)!.value, teams.map((t) => t.w[k]));
     parts.forEach((n, i) => { rows[i].counts[k] = n; });
   }
   const share = (r: TeamRow) => {

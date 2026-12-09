@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { FormsList } from "./FormsList";
-import { Breadcrumb, Button, Checkbox, Icon, SegmentedControl, SelectField, StatusChip, TextField, Toast, SOLUTION, type IconName, type TaskProof } from "@/design-system";
+import { Breadcrumb, Button, Checkbox, CheckboxBase, Icon, SegmentedControl, SelectField, StatusChip, TextField, Toast, SOLUTION, type IconName, type TaskProof } from "@/design-system";
 
 /* Aufgaben Management › Formulare — create a form ("one list" builder).
    Every field is one row: title · answer type · unit · required. Rules sit directly under their field:
@@ -305,7 +305,7 @@ function FormBuilder({ onBack, onHome }: { onBack: () => void; onHome: () => voi
                     onClick={(e) => { e.stopPropagation(); update(f.id, { required: !f.required }); }}
                     className="flex items-center justify-center size-8 p-0 border-0 bg-transparent rounded-[var(--sp-radius-2x)] cursor-pointer sp-interactive outline-none focus-visible:shadow-[var(--sp-focus-brand)]"
                   >
-                    <Icon size={24} name={f.required ? "checkbox_active_filled" : "checkbox"} color={f.required ? "var(--sp-brand-on-surface)" : "var(--sp-icon)"} />
+                    <CheckboxBase checked={f.required} />
                   </button>
                 </span>
                 <span className="flex justify-end">

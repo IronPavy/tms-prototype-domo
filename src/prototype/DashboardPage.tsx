@@ -5,7 +5,7 @@ import {
 } from "@/design-system";
 import { diffDays, formatRange } from "@/design-system/utils/date";
 import {
-  ATTENTION_ITEMS, RECENT_DONE, TEAM_SEGMENTS, TODAY, TODAY_SHIFTS, UPCOMING, completionSeries, inScope, statsForRange, taskFromAttention,
+  ATTENTION_ITEMS, RECENT_DONE, TEAM_SEGMENTS, TODAY, TODAY_SHIFTS, UPCOMING, completionSeries, groupOfPerson, inScope, statsForRange, taskFromAttention,
   taskFromRecent, taskFromShift, taskFromUpcoming, teamsForRange,
   type StatKey,
 } from "./data";
@@ -32,11 +32,11 @@ export default function DashboardPage({ onNavigate }: { onNavigate?: (id: string
   const done = stats.find((s) => s.key === "done")!.value;
   const statuses = stats.filter((s) => s.key !== "all");
 
-  const scoped = ATTENTION_ITEMS.filter((i) => inScope(scope, i.location));
+  const scoped = ATTENTION_ITEMS.filter((i) => inScope(scope, i.location, [groupOfPerson(i.meta.split(" · ").pop())]));
   const attention = filter && filter !== "all" ? scoped.filter((i) => i.kpi === filter) : scoped;
-  const shifts = TODAY_SHIFTS.map((g) => ({ ...g, tasks: g.tasks.filter((t) => inScope(scope, t.location)) })).filter((g) => g.tasks.length);
-  const recent = RECENT_DONE.filter((s) => inScope(scope, s.location));
-  const upcoming = UPCOMING.filter((u) => inScope(scope, u.location));
+  const shifts = TODAY_SHIFTS.map((g) => ({ ...g, tasks: g.tasks.filter((t) => inScope(scope, t.location, [g.title.split(" · ")[1] ?? groupOfPerson(t.person)])) })).filter((g) => g.tasks.length);
+  const recent = RECENT_DONE.filter((s) => inScope(scope, s.location, [groupOfPerson(s.person)]));
+  const upcoming = UPCOMING.filter((u) => { const who = u.meta.split(" · ")[0]; return inScope(scope, u.location, groupOfPerson(who) ? [groupOfPerson(who)] : who.split(", ")); });
   const filterLabel = stats.find((s) => s.key === filter)?.label;
   /** By team shows only due statuses — the "Open" filter does not apply there */
   const teamFilter = TEAM_SEGMENTS.some((s) => s.key === filter) ? filter : null;

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CheckboxBase } from "../atoms/CheckboxBase";
 import { Icon } from "../atoms/Icon";
 import { Tooltip } from "../atoms/Tooltip";
 
@@ -21,8 +22,8 @@ export interface RowSelectBoxProps {
 }
 
 /** Selection control at the end of a task row / day header (32px, clicks never open the task behind it):
-    `trash` = Sophis `delete` icon (red on hover / focus, Tooltip "Aufgabe löschen") · otherwise the SP3 Checkbox box (Sophis `checkbox` /
-    `checkbox_tristate` / `checkbox_active_filled`, brand when (partly) checked) · hover overlay · Focus Brand ·
+    `trash` = Sophis `delete` icon (red on hover / focus, Tooltip "Aufgabe löschen") · otherwise the SP3 .Checkbox Base (16px box, brand when checked,
+    bar when partly) · hover overlay · Focus Brand ·
     disabled = 35% + SP3 Tooltip with the reason. */
 export function RowSelectBox({ checked, partial, onChange, label, disabled, disabledHint, trash, trashHint }: RowSelectBoxProps) {
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
@@ -30,7 +31,6 @@ export function RowSelectBox({ checked, partial, onChange, label, disabled, disa
   const tip = disabled ? disabledHint : trash ? trashHint ?? "Aufgabe löschen" : undefined;
   const show = (el: HTMLElement) => { setHot(true); if (!tip) return; const r = el.getBoundingClientRect(); setPos({ x: r.left + r.width / 2, y: r.top }); };
   const hide = () => { setPos(null); setHot(false); };
-  const on = checked || partial;
   return (
     <span className="flex justify-end" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
       <button
@@ -49,7 +49,7 @@ export function RowSelectBox({ checked, partial, onChange, label, disabled, disa
           {trash ? (
             <Icon name="delete" size={20} color={hot && !disabled ? "var(--sp-danger-on-surface)" : "var(--sp-icon)"} />
           ) : (
-            <Icon name={checked ? "checkbox_active_filled" : partial ? "checkbox_tristate" : "checkbox"} size={24} color={on ? "var(--sp-brand-on-surface)" : "var(--sp-icon)"} />
+            <span className="flex items-center justify-center size-6"><CheckboxBase checked={checked} partial={partial} /></span>
           )}
         </span>
         {pos && tip && (

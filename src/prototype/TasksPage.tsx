@@ -3,7 +3,7 @@ import {
   Button, DateRangePicker, Icon, EmptyTasks, FilterPill, LibraryFilter, LibraryFilterChips, LibraryList, PageHeader, RowSelectBox, ScrollTopButton, SearchField, SegmentedControl, TabBar, TaskListByDay,
   type LibraryFilterValue, type TaskRowData,
 } from "@/design-system";
-import { TODAY, dueDateKey, dueSortKey, inScope, statsForRange, taskGroupsForRange, type StatKey } from "./data";
+import { TODAY, dueDateKey, dueSortKey, statsForRange, taskInScope, taskGroupsForRange, type StatKey } from "./data";
 import { FREQUENCIES, buildTree, libraryTasks, matchesLibraryFilter } from "./library";
 import { ScopeFilters, usePeriod, useScope } from "./scope";
 import { useTasks, withCreatedTasks } from "./tasksStore";
@@ -63,7 +63,7 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
   // Bibliothek: every template ever created · filter by shift / employee / frequency (applied with "Anwenden")
   const [libFilter, setLibFilter] = useState<LibraryFilterValue>({ selected: [], freq: [] });
   const libTree = useMemo(() => ({ shifts: buildTree("shift"), employees: buildTree("employee") }), []);
-  const libBase = withEditsList(useMemo(() => libraryTasks(), [])).filter((t) => inScope(scope, t.location));
+  const libBase = withEditsList(useMemo(() => libraryTasks(), [])).filter((t) => taskInScope(scope, t));
   const stats = statsForRange(range, scope, createdStats);
   const statuses = stats.filter((s) => s.key !== "all");
   // coming from a Dashboard KPI card: only that status is selected (Total / none = all); read once, then cleared
@@ -95,7 +95,7 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
   // list: status pills · type · due · search applied to every group
   const matches = (t: TaskRowData) =>
     (isAction ? t.status === "overdue" : active.has(t.status)) &&
-    inScope(scope, t.location) &&
+    taskInScope(scope, t) &&
     (dueFilter === "all" || (dueFilter === "with" && !t.noDue) || (dueFilter === "without" && !!t.noDue)) &&
     (type === "all" || (type === "one-time" && !t.recurring) || (type === "recurring" && !!t.recurring)) &&
     searchMatch(t);
@@ -195,12 +195,12 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
     return () => document.removeEventListener("keydown", onKey);
   }, [selectMode]);
   // number of overdue tasks (with a due date) in the period — badge of the Handlungsbedarf tab
-  const actionCount = allGroups.flatMap((g) => g.tasks).filter((t) => t.status === "overdue" && !t.noDue && inScope(scope, t.location) && searchMatch(t)).length;
+  const actionCount = allGroups.flatMap((g) => g.tasks).filter((t) => t.status === "overdue" && !t.noDue && taskInScope(scope, t) && searchMatch(t)).length;
   // with an applied search the status chips and the Status tab count only the tasks that match the search text
   // pill counts = the real list with every filter except the status pills (groups, period, Typ, Fälligkeit, search),
   // so "Alle" with all pills on equals the Status tab counter
   const found = allGroups.flatMap((g) => g.tasks).filter((t) =>
-    inScope(scope, t.location) && searchMatch(t) &&
+    taskInScope(scope, t) && searchMatch(t) &&
     (dueFilter === "all" || (dueFilter === "with" && !t.noDue) || (dueFilter === "without" && !!t.noDue)) &&
     (type === "all" || (type === "one-time" && !t.recurring) || (type === "recurring" && !!t.recurring)));
   const countOf = (key: StatKey, _fallback: number) => found.filter((t) => t.status === key).length;

@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { FORMS } from "./formsData";
 import { Button, Modal, NewTaskModal, TaskDetailModal, Toast, type TaskAction, dueClock, emptyTask, scheduleLabel, type HistoryEntry, type NewTaskValues, type SubFile, type TaskGroup, type TaskRowData } from "@/design-system";
 import { addDays, sameDay, startOfDay } from "@/design-system/utils/date";
-import { ALL_SCOPE, TODAY, assignment, compareDue, recipientIds, recipientsForScope, resolveRecipient, type CreatedStat } from "./data";
+import { ALL_SCOPE, TODAY, assignment, taskGroups, compareDue, recipientIds, recipientsForScope, resolveRecipient, type CreatedStat } from "./data";
 import { useScope } from "./scope";
 
 export interface CreatedTask { task: TaskRowData; day: Date }
@@ -132,7 +132,7 @@ export function TasksProvider({ children, onView }: { children: ReactNode; onVie
 
   const store = useMemo<TasksStore>(() => ({
     created,
-    createdStats: created.map((c) => ({ status: c.task.status, location: c.task.location, day: c.day })),
+    createdStats: created.map((c) => ({ status: c.task.status, location: c.task.location, groups: taskGroups(c.task), day: c.day })),
     drafts,
     openNewTask: (draftId, preset) => setModal(preset ? { copy: { ...emptyTask(TODAY), ...preset } } : { draftId }),
     deleteDraft: (id) => setDrafts((d) => d.filter((x) => x.id !== id)),
