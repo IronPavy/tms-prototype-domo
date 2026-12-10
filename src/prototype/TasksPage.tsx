@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Button, DateRangePicker, Icon, EmptyTasks, FilterPill, LibraryFilter, LibraryFilterChips, LibraryList, PageHeader, RowSelectBox, ScrollTopButton, SearchField, SegmentedControl, TabBar, TaskListByDay,
+  Button, DateRangePicker, Icon, EmptyTasks, LibraryDetails, FilterPill, LibraryFilter, LibraryFilterChips, LibraryList, PageHeader, RowSelectBox, ScrollTopButton, SearchField, SegmentedControl, TabBar, TaskListByDay,
   type LibraryFilterValue, type TaskRowData,
 } from "@/design-system";
 import { TODAY, dueDateKey, dueSortKey, statsForRange, taskInScope, taskGroupsForRange, type StatKey } from "./data";
-import { FREQUENCIES, buildTree, libraryTasks, matchesLibraryFilter } from "./library";
+import { FREQUENCIES, LIBRARY_STATES, buildTree, libraryRuns, libraryTasks, matchesLibraryFilter, runLabel } from "./library";
 import { ScopeFilters, usePeriod, useScope } from "./scope";
 import { useTasks, withCreatedTasks } from "./tasksStore";
 
@@ -58,11 +58,14 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
   // Aufgaben filters by group only (no Location dropdown here), so a location picked on the Dashboard does not apply
   const fullScope = useScope();
   const scope = useMemo(() => ({ ...fullScope, locations: [] }), [fullScope]);
-  const { created, createdStats, drafts, openNewTask, deleteDraft, recipientNames, openDetail, withEdits, withEditsList, taskAction, deleteTasks } = useTasks();
+  const { created, createdStats, drafts, openNewTask, deleteDraft, recipientNames, openDetail, withEdits, withEditsList, taskAction, deleteTasks, setPaused } = useTasks();
 
-  // Bibliothek: every template ever created · filter by shift / employee / frequency (applied with "Anwenden")
-  const [libFilter, setLibFilter] = useState<LibraryFilterValue>({ selected: [], freq: [] });
+  // Bibliothek: every template ever created · filter by shift / employee / frequency / Aktiv–Pausiert (applied with "Anwenden")
+  const [libFilter, setLibFilter] = useState<LibraryFilterValue>({ selected: [], freq: [], state: [] });
   const libTree = useMemo(() => ({ shifts: buildTree("shift"), employees: buildTree("employee") }), []);
+  // Bibliothek: the opened (expanded) template · "In Status anzeigen" = Status filtered to the tasks of one template (chip, × removes it)
+  const [openLib, setOpenLib] = useState<string | null>(null);
+  const [tplFilter, setTplFilter] = useState<string | null>(null);
   const libBase = withEditsList(useMemo(() => libraryTasks(), [])).filter((t) => taskInScope(scope, t));
   const stats = statsForRange(range, scope, createdStats);
   const statuses = stats.filter((s) => s.key !== "all");
@@ -87,10 +90,11 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
   const clearSearch = () => { setDraft(""); setQuery(""); setTooShort(false); };
   const libSel = useMemo(() => new Set(libFilter.selected), [libFilter]);
   const libFreq = useMemo(() => new Set(libFilter.freq), [libFilter]);
+  const libState = useMemo(() => new Set(libFilter.state ?? []), [libFilter]);
   // Bibliothek: search (title, tags, receiver …) AND the applied filter
-  const libTasks = libBase.filter((t) => searchMatch(t) && matchesLibraryFilter(t, libSel, libFreq));
-  const libFiltered = !!q || libFilter.selected.length > 0 || libFilter.freq.length > 0;
-  const resetAll = () => { setLibFilter({ selected: [], freq: [] }); setActive(new Set(statuses.map((s) => s.key))); setType("all"); setDueFilter("all"); clearSearch(); };
+  const libTasks = libBase.filter((t) => searchMatch(t) && matchesLibraryFilter(t, libSel, libFreq, libState));
+  const libFiltered = !!q || libFilter.selected.length > 0 || libFilter.freq.length > 0 || (libFilter.state?.length ?? 0) > 0;
+  const resetAll = () => { setLibFilter({ selected: [], freq: [], state: [] }); setActive(new Set(statuses.map((s) => s.key))); setType("all"); setDueFilter("all"); setTplFilter(null); clearSearch(); };
 
   // list: status pills · type · due · search applied to every group
   const matches = (t: TaskRowData) =>
@@ -98,6 +102,7 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
     taskInScope(scope, t) &&
     (dueFilter === "all" || (dueFilter === "with" && !t.noDue) || (dueFilter === "without" && !!t.noDue)) &&
     (type === "all" || (type === "one-time" && !t.recurring) || (type === "recurring" && !!t.recurring)) &&
+    (!tplFilter || t.title === tplFilter) &&
     searchMatch(t);
   const allGroups = withEdits(withCreatedTasks(taskGroupsForRange(range), created));
   const groups = allGroups.map((g) => ({ ...g, tasks: g.tasks.filter(matches) }));
@@ -106,7 +111,7 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
   const dayGroups = groups.filter((g) => g.date);
   const noDueTasks = groups.find((g) => g.kind === "nodue")?.tasks ?? [];
   const listDays = dayGroups.map((g) => ({ id: g.id, date: g.date!, label: g.label, tasks: [...g.tasks].sort((a, b) => dueSortKey(b).localeCompare(dueSortKey(a)) || a.title.localeCompare(b.title, "de")) }));
-  const filtered = !!q || type !== "all" || dueFilter !== "all";
+  const filtered = !!q || type !== "all" || dueFilter !== "all" || !!tplFilter;
   // any filter differs from the start: search, type, due, or not all status pills selected
   const filtersActive = filtered || (!isAction && active.size < statuses.length);
   // Vorherige / Nächste in the detail walk the tasks in the order the current view shows them
@@ -115,11 +120,13 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
 
   // endless list, like the live app: the first PAGE tasks, then the next page while scrolling to the end
   const [shown, setShown] = useState(PAGE);
-  const listKey = [tab, [...active].join(), type, dueFilter, query, JSON.stringify(period), JSON.stringify(scope), shownView].join("|");
+  const listKey = [tab, [...active].join(), type, dueFilter, query, tplFilter, JSON.stringify(period), JSON.stringify(scope), shownView].join("|");
   // any filter change (Bibliothek filter included) leaves the selection mode
   useEffect(() => { setShown(PAGE); setSelected([]); setSelectMode(false); }, [listKey, libFilter]);
   const loadRef = useRef<HTMLDivElement>(null);
-  const more = shown < listOrder.length;
+  // Bibliothek pages the same way (15 templates, then the next 15 while scrolling)
+  const more = shown < (tab === "library" ? libTasks.length : listOrder.length);
+  const libShown = libTasks.slice(0, shown);
   useEffect(() => {
     const el = loadRef.current;
     if (!el || !more) return;
@@ -161,7 +168,7 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
   });
   // Bibliothek: the same selection mode — delete icon per template, then checkboxes; every template can be deleted, all are shown at once
   const libSelected = libTasks.filter((t) => selected.includes(t.id));
-  const libAllState = stateOf(libTasks.map((t) => t.id));
+  const libAllState = stateOf(libTasks.slice(0, shown).map((t) => t.id));
   const libRowSelect = (t: TaskRowData) => ({
     trash: !selectMode,
     checked: selected.includes(t.id),
@@ -202,7 +209,8 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
   const found = allGroups.flatMap((g) => g.tasks).filter((t) =>
     taskInScope(scope, t) && searchMatch(t) &&
     (dueFilter === "all" || (dueFilter === "with" && !t.noDue) || (dueFilter === "without" && !!t.noDue)) &&
-    (type === "all" || (type === "one-time" && !t.recurring) || (type === "recurring" && !!t.recurring)));
+    (type === "all" || (type === "one-time" && !t.recurring) || (type === "recurring" && !!t.recurring)) &&
+    (!tplFilter || t.title === tplFilter));
   const countOf = (key: StatKey, _fallback: number) => found.filter((t) => t.status === key).length;
   // Status tab counter: what the list shows with all filters (pills, Typ, Fälligkeit, search, groups, period), each task once
   const statusCount = active.size === 0 ? 0 : new Set(listOrder.map((t) => t.id)).size;
@@ -308,15 +316,24 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
           />
           {tooShort && <span role="alert" className="sp-text-small text-sp-danger-on-surface">Bitte mindestens 3 Zeichen eingeben und Enter drücken.</span>}
           </div>
+          {/* "In Status anzeigen" from the Bibliothek: the tasks of one template — chip like the Bibliothek filter chips, × shows all again */}
+          {listTab && tplFilter && (
+            <span className="self-center inline-flex items-center h-6 pl-[var(--sp-space-2x)] pr-[var(--sp-space-1x)] gap-[var(--sp-space-1x)] rounded-[var(--sp-radius-pill)] bg-sp-neutral-fill-light border border-solid border-sp-neutral-border-light sp-text-small-medium text-sp-text whitespace-nowrap">
+              Vorlage: {tplFilter}
+              <button type="button" aria-label="Vorlagenfilter entfernen" onClick={() => setTplFilter(null)} className="flex p-0 border-0 bg-transparent cursor-pointer rounded-[var(--sp-radius-pill)] outline-none focus-visible:shadow-[var(--sp-focus-brand)]">
+                <Icon name="close" size={12} color="var(--sp-icon)" />
+              </button>
+            </span>
+          )}
           {/* Bibliothek: Filter button right of the search, view switch at the right end */}
           {tab === "library" && (<>
-            <LibraryFilter shifts={libTree.shifts} employees={libTree.employees} frequencies={FREQUENCIES} value={libFilter} onApply={setLibFilter} />
+            <LibraryFilter shifts={libTree.shifts} employees={libTree.employees} frequencies={FREQUENCIES} states={LIBRARY_STATES} value={libFilter} onApply={setLibFilter} />
             {/* while selecting, the selection toolbar takes the place of the view switch (like Status) */}
             {selectMode && shownView === "list" ? (
               <div role="toolbar" aria-label="Auswahl" className="ml-auto flex flex-wrap items-center gap-[var(--sp-space-3x)]">
                 <span className="inline-flex items-center pr-[var(--sp-space-2x)]">
-                  <RowSelectBox checked={libAllState === "all"} partial={libAllState === "some"} onChange={() => toggleIds(libTasks.map((t) => t.id), libAllState !== "all")} label="Alle auswählen" />
-                  <span className="sp-text-medium text-sp-text whitespace-nowrap tabular-nums">Alle auswählen ({libTasks.length})</span>
+                  <RowSelectBox checked={libAllState === "all"} partial={libAllState === "some"} onChange={() => toggleIds(libShown.map((t) => t.id), libAllState !== "all")} label="Alle geladenen auswählen" />
+                  <span className="sp-text-medium text-sp-text whitespace-nowrap tabular-nums">Alle geladenen auswählen ({libShown.length})</span>
                 </span>
                 <span aria-hidden className="w-px h-6 bg-sp-border-line" />
                 <span className="sp-text-medium text-sp-text whitespace-nowrap tabular-nums">{libSelected.length} ausgewählt</span>
@@ -349,6 +366,7 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
             shifts={libTree.shifts}
             employees={libTree.employees}
             frequencies={FREQUENCIES}
+            states={LIBRARY_STATES}
             value={libFilter}
             onChange={setLibFilter}
             shown={libTasks.length}
@@ -439,10 +457,38 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
       ) : (
         /* Bibliothek — all task templates, with the three-dot menu on every row */
         <LibraryList
-          tasks={libTasks}
-          onOpen={(t) => openDetail(t, libTasks)}
+          tasks={libShown}
+          onOpen={(t) => setOpenLib((o) => (o === t.id ? null : t.id))}
+          openId={openLib}
+          renderDetails={(t) => {
+            const runs = libraryRuns(t);
+            const n = (s: TaskRowData["status"]) => runs.filter((r) => r.status === s).length;
+            const done = n("done"), missed = n("missed"), overdue = n("overdue");
+            const onTime = runs.filter((r) => r.status === "done" && !(r as { late?: boolean }).late).length;
+            const stats = runs.length
+              ? [`${done} von ${runs.length} erledigt`, missed && `${missed} verpasst`, overdue && `${overdue} überfällig`, done && `${Math.round((onTime / done) * 100)} % pünktlich`].filter(Boolean).join(" · ")
+              : undefined;
+            return (
+              <LibraryDetails
+                task={t}
+                runs={runs.map((r) => ({ id: r.id, label: runLabel(r), status: r.status }))}
+                stats={stats}
+                onOpenRun={(i) => openDetail(runs[i], runs)}
+                onEdit={() => taskAction("edit", t)}
+                onShowInStatus={() => {
+                  setTplFilter(t.title); setActive(new Set(statuses.map((s) => s.key))); setType("all"); setDueFilter("all"); clearSearch(); setPeriod(null); setTab("status");
+                }}
+              />
+            );
+          }}
           select={libRowSelect}
           onAction={taskAction}
+          onPause={setPaused}
+          footer={more && (
+            <div ref={loadRef} className="flex items-center justify-center gap-[var(--sp-space-2x)] p-[var(--sp-space-4x)] sp-text-standard text-sp-text-label">
+              <Icon name="refresh" color="var(--sp-icon)" />Weitere Vorlagen werden geladen …
+            </div>
+          )}
           empty={
             <EmptyTasks
               title="Keine Vorlagen"

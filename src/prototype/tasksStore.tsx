@@ -28,6 +28,8 @@ interface TasksStore {
   taskAction: (action: TaskAction, task: TaskRowData) => void;
   /** bulk delete (asks first, undo in the toast) — `onDeleted` runs after confirming (clear the selection) */
   deleteTasks: (tasks: TaskRowData[], onDeleted?: () => void) => void;
+  /** Bibliothek switch: pause / activate a recurring template at once (no dialog) — toast with "Rückgängig" */
+  setPaused: (task: TaskRowData, paused: boolean) => void;
   /** recipients as names, for the Drafts list */
   recipientNames: (ids: string[]) => string;
 }
@@ -143,6 +145,16 @@ export function TasksProvider({ children, onView }: { children: ReactNode; onVie
       else setConfirmDelete({ tasks: [task] });
     },
     deleteTasks: (tasks, onDeleted) => { if (tasks.length) setConfirmDelete({ tasks, onDeleted }); },
+    setPaused: (task, paused) => {
+      const apply = (p: boolean) => setEdits((e) => ({ ...e, [task.id]: { ...e[task.id], paused: p } }));
+      apply(paused);
+      setToast({
+        id: `pause-${task.id}-${paused}-${Date.now()}`,
+        message: `Vorlage „${task.title}“ ${paused ? "pausiert" : "aktiviert"}.`,
+        noView: true,
+        undo: () => { apply(!paused); setToast(null); },
+      });
+    },
     withEditsList: (tasks) => tasks.filter((t) => !deleted.includes(t.id)).map((t) => (edits[t.id] ? { ...t, ...edits[t.id] } : t)),
     withEdits: (groups) => groups.map((g) => ({
       ...g,

@@ -70,6 +70,8 @@ export interface TaskRowData {
   proof: TaskProof;
   /** Bibliothek entry (template): the detail shows no status / due date */
   library?: boolean;
+  /** Bibliothek: recurring template switched off ("Pausiert") — creates no new tasks until switched on again */
+  paused?: boolean;
   /** how often a template repeats */
   frequency?: "daily" | "weekly" | "monthly" | "yearly" | "once";
   /** who the task goes to: a person, a shift (name · group · location) or a whole group */
