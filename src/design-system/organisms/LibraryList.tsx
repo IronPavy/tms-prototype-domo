@@ -19,7 +19,7 @@ export interface LibraryListProps {
   renderDetails?: (task: TaskRowData) => ReactNode;
   /** endless list: the host passes only the loaded templates + this row ("Weitere Vorlagen werden geladen …") */
   footer?: ReactNode;
-  /** row options — Entwürfe: no caret, "Erstellt …" on the schedule line, noun "Entwurf", menu Fortsetzen · Kopieren */
+  /** row options — Entwürfe: no caret, "Erstellt …" on the schedule line, noun "Entwurf", menu Fortsetzen */
   caret?: boolean;
   meta?: (task: TaskRowData) => string | undefined;
   noun?: string;

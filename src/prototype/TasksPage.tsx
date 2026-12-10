@@ -469,13 +469,10 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
           tasks={libShown}
           caret={false}
           noun="Entwurf"
-          actions={["continue", "copy"]}
+          actions={["continue"]}
           meta={(t) => `Erstellt ${t.createdAt}`}
           onOpen={(t) => openNewTask(t.id)}
-          onAction={(a, t) => {
-            if (a === "copy") { const d = drafts.find((x) => x.id === t.id); if (d) openNewTask(undefined, { ...d.values, title: `${d.values.title} (Kopie)` }); }
-            else openNewTask(t.id);
-          }}
+          onAction={(_a, t) => openNewTask(t.id)}
           select={libRowSelect}
           footer={more && (
             <div ref={loadRef} className="flex items-center justify-center gap-[var(--sp-space-2x)] p-[var(--sp-space-4x)] sp-text-standard text-sp-text-label">
