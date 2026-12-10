@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Tooltip, type TooltipType } from "../atoms/Tooltip";
 
 export interface IconHintProps {
@@ -11,7 +12,8 @@ export interface IconHintProps {
 }
 
 /** Focusable icon that shows a Sophi's Pet 3 Tooltip above it on hover / keyboard focus.
-    The tooltip is positioned `fixed` from the icon's rect, so scrolling / clipping containers never cut it off.
+    The tooltip is positioned `fixed` from the icon's rect and rendered in a portal on <body>, so scrolling / clipping containers never cut it off
+    and a faded parent (paused Bibliothek row) never fades it.
     Clicks don't bubble (the icon sits inside clickable rows / cards). */
 export function IconHint({ label, type = "normal", className = "", children }: IconHintProps) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -38,10 +40,11 @@ export function IconHint({ label, type = "normal", className = "", children }: I
       className={`inline-flex items-center justify-center shrink-0 outline-none cursor-default ${className}`}
     >
       {children}
-      {pos && (
-        <span id={id} className="fixed z-50 -translate-x-1/2 -translate-y-full" style={{ left: pos.x, top: pos.y - 4 }}>
+      {pos && createPortal(
+        <span id={id} className="fixed z-[80] -translate-x-1/2 -translate-y-full" style={{ left: pos.x, top: pos.y - 4 }}>
           <Tooltip type={type}>{label}</Tooltip>
-        </span>
+        </span>,
+        document.body,
       )}
     </span>
   );

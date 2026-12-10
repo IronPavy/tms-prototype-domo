@@ -19,12 +19,16 @@ export interface LibraryFilterValue {
   selected: string[];
   /** ticked frequencies ("daily" …) */
   freq: string[];
+  /** ticked states ("active" / "paused") — optional: not every host has it */
+  state?: string[];
 }
 
 export interface LibraryFilterProps {
   shifts: TreeLocation[];
   employees: TreeLocation[];
   frequencies: { id: string; label: string }[];
+  /** Status tab (Aktiv / Pausiert) — left out when not given */
+  states?: { id: string; label: string }[];
   value: LibraryFilterValue;
   /** "Anwenden" */
   onApply: (value: LibraryFilterValue) => void;
@@ -123,25 +127,26 @@ function Tree({ tree, sel, q, raw, onToggle }: { tree: TreeLocation[]; sel: Set<
 }
 
 /** Bibliothek filter: a "Filter" button ("Filter (n)" + filled funnel when something is applied) that opens a panel "Filtern nach":
-    tabs Schicht · Mitarbeiter · Häufigkeit, each with the number of ticked items. Schicht / Mitarbeiter: a search field and
+    tabs Schicht · Mitarbeiter · Häufigkeit · Status (Aktiv / Pausiert, when `states` is given), each with the number of ticked items. Schicht / Mitarbeiter: a search field and
     Standort → Gruppe → Schicht / Mitarbeiter in one scroll area; any level can be ticked (a parent ticks everything below it,
     partly ticked = tri-state). Häufigkeit: Täglich · Wöchentlich · Monatlich · Jährlich.
     Nothing changes until "Anwenden" (greyed out until something changed); "Abbrechen" (or Esc / click outside) discards,
     "Zurücksetzen" clears all tabs. */
-export function LibraryFilter({ shifts, employees, frequencies, value, onApply }: LibraryFilterProps) {
+export function LibraryFilter({ shifts, employees, frequencies, states, value, onApply }: LibraryFilterProps) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState("shift");
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [freq, setFreq] = useState<Set<string>>(new Set());
+  const [state, setState] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
   const btn = useRef<HTMLSpanElement>(null);
   const panel = useRef<HTMLDivElement>(null);
 
-  // the number of ticked leaves (shifts / employees) + frequencies
-  const count = (v: LibraryFilterValue) => v.selected.filter(isLeaf).length + v.freq.length;
+  // the number of ticked leaves (shifts / employees) + frequencies + states
+  const count = (v: LibraryFilterValue) => v.selected.filter(isLeaf).length + v.freq.length + (v.state?.length ?? 0);
   const applied = count(value);
 
-  const show = () => { setSel(new Set(value.selected)); setFreq(new Set(value.freq)); setTab("shift"); setSearch(""); setOpen(true); };
+  const show = () => { setSel(new Set(value.selected)); setFreq(new Set(value.freq)); setState(new Set(value.state ?? [])); setTab("shift"); setSearch(""); setOpen(true); };
 
   useEffect(() => {
     if (!open) return;
@@ -158,10 +163,10 @@ export function LibraryFilter({ shifts, employees, frequencies, value, onApply }
       return normalize(n, tree);
     });
   };
-  const draft: LibraryFilterValue = { selected: [...sel], freq: [...freq] };
+  const draft: LibraryFilterValue = { selected: [...sel], freq: [...freq], state: [...state] };
   // "Anwenden" only when the panel differs from what is applied
   const same = (a: string[], b: string[]) => a.length === b.length && a.every((k) => b.includes(k));
-  const changed = !same(draft.selected.filter(isLeaf), value.selected.filter(isLeaf)) || !same(draft.freq, value.freq);
+  const changed = !same(draft.selected.filter(isLeaf), value.selected.filter(isLeaf)) || !same(draft.freq, value.freq) || !same(draft.state ?? [], value.state ?? []);
   const shiftCount = [...sel].filter((k) => k.startsWith("shift:")).length;
   const empCount = [...sel].filter((k) => k.startsWith("emp:")).length;
   const q = fold(search.trim());
@@ -185,8 +190,8 @@ export function LibraryFilter({ shifts, employees, frequencies, value, onApply }
         anchorRef={btn}
         panelRef={panel}
         open={open}
-        minWidth={440}
-        maxWidth={460}
+        minWidth={520}
+        maxWidth={540}
         role="dialog"
         aria-label="Bibliothek filtern"
         className="flex flex-col bg-sp-surface-raised rounded-[var(--sp-radius-3x)] shadow-[var(--sp-shadow-m)] border border-solid border-sp-border-line"
@@ -203,10 +208,11 @@ export function LibraryFilter({ shifts, employees, frequencies, value, onApply }
               { id: "shift", label: "Schicht", icon: "user_clock", count: shiftCount },
               { id: "employee", label: "Mitarbeiter", icon: "user", count: empCount },
               { id: "freq", label: "Häufigkeit", icon: "repeat", count: freq.size },
+              ...(states ? [{ id: "state", label: "Status", icon: "play" as const, count: state.size }] : []),
             ]}
           />
           </div>
-          {tab !== "freq" && (
+          {(tab === "shift" || tab === "employee") && (
             <SearchField
               value={search}
               onChange={setSearch}
@@ -221,22 +227,28 @@ export function LibraryFilter({ shifts, employees, frequencies, value, onApply }
         <div className="h-[320px] overflow-y-auto px-[var(--sp-space-3x)] py-[var(--sp-space-2x)] border-0 border-t border-solid border-sp-neutral-fill-light">
           {tab === "shift" && <Tree key="shift" tree={shifts} sel={sel} q={q} raw={search.trim()} onToggle={toggle} />}
           {tab === "employee" && <Tree key="employee" tree={employees} sel={sel} q={q} raw={search.trim()} onToggle={toggle} />}
-          {tab === "freq" && (
+          {(tab === "freq" || tab === "state") && (
             <ul className="m-0 p-0 flex flex-col">
-              {frequencies.map((f) => (
-                <li key={f.id} className="list-none">
-                  <Checkbox
-                    checked={freq.has(f.id)}
-                    label={f.label}
-                    onChange={() => setFreq((s) => { const n = new Set(s); n.has(f.id) ? n.delete(f.id) : n.add(f.id); return n; })}
-                  />
-                </li>
-              ))}
+              {(tab === "freq" ? frequencies : states ?? []).map((f) => {
+                const [set, put] = tab === "freq" ? [freq, setFreq] as const : [state, setState] as const;
+                return (
+                  <li key={f.id} className="list-none">
+                    <Checkbox
+                      checked={set.has(f.id)}
+                      label={f.label}
+                      onChange={() => put((s) => { const n = new Set(s); n.has(f.id) ? n.delete(f.id) : n.add(f.id); return n; })}
+                    />
+                  </li>
+                );
+              })}
+              {tab === "state" && (
+                <li className="list-none pt-[var(--sp-space-2x)] sp-text-small text-sp-text-label">Einmalige Vorlagen haben keinen Status und werden dann ausgeblendet.</li>
+              )}
             </ul>
           )}
         </div>
         <div className="flex items-center gap-[var(--sp-space-2x)] px-[var(--sp-space-4x)] py-[var(--sp-space-3x)] border-0 border-t border-solid border-sp-border-line">
-          <Button variant="tertiary" label="Zurücksetzen" onClick={() => { setSel(new Set()); setFreq(new Set()); }} disabled={!sel.size && !freq.size} />
+          <Button variant="tertiary" label="Zurücksetzen" onClick={() => { setSel(new Set()); setFreq(new Set()); setState(new Set()); }} disabled={!sel.size && !freq.size && !state.size} />
           <span className="flex-1" />
           <Button variant="secondary" label="Abbrechen" onClick={() => setOpen(false)} />
           <Button variant="primary" label="Anwenden" disabled={!changed} onClick={() => { onApply(draft); setOpen(false); }} />
@@ -248,7 +260,7 @@ export function LibraryFilter({ shifts, employees, frequencies, value, onApply }
 
 /** the applied filter as one chip per ticked shift / person — a ticked Standort or Gruppe lists exactly the shifts / people in it
     (nothing from other Standorte). A name that exists more than once gets " · <Gruppe>", and " · <Standort>" if that is still not unique. */
-function appliedChips(value: LibraryFilterValue, trees: TreeLocation[][], frequencies: { id: string; label: string }[]) {
+function appliedChips(value: LibraryFilterValue, trees: TreeLocation[][], frequencies: { id: string; label: string }[], states: { id: string; label: string }[] = []) {
   const sel = new Set(value.selected);
   const chips: { key: string; label: string; node?: TreeNode; tree?: TreeLocation[] }[] = [];
   for (const tree of trees) {
@@ -269,6 +281,7 @@ function appliedChips(value: LibraryFilterValue, trees: TreeLocation[][], freque
     }
   }
   for (const f of frequencies) if (value.freq.includes(f.id)) chips.push({ key: `freq:${f.id}`, label: f.label });
+  for (const st of states) if (value.state?.includes(st.id)) chips.push({ key: `state:${st.id}`, label: st.label });
   return chips;
 }
 
@@ -279,6 +292,7 @@ export interface LibraryFilterChipsProps {
   shifts: TreeLocation[];
   employees: TreeLocation[];
   frequencies: { id: string; label: string }[];
+  states?: { id: string; label: string }[];
   value: LibraryFilterValue;
   onChange: (value: LibraryFilterValue) => void;
   /** "2 von 16 Vorlagen" */
@@ -288,15 +302,18 @@ export interface LibraryFilterChipsProps {
 
 /** Row under the Bibliothek toolbar while a filter is applied: "n von m Vorlagen" | one chip per choice (× removes it at once) · "Alle zurücksetzen".
     Chips = SP3 chip look; "Alle zurücksetzen" = SP3 Link (neutral light fill + border, Small Medium, close 12). Nothing is rendered without an applied filter. */
-export function LibraryFilterChips({ shifts, employees, frequencies, value, onChange, shown, total }: LibraryFilterChipsProps) {
-  const chips = appliedChips(value, [shifts, employees], frequencies);
+export function LibraryFilterChips({ shifts, employees, frequencies, states, value, onChange, shown, total }: LibraryFilterChipsProps) {
+  const chips = appliedChips(value, [shifts, employees], frequencies, states);
   // a whole Standort can mean many chips: the first CHIP_LIMIT, then "+n weitere" shows the rest ("Weniger anzeigen" folds them again)
   const [all, setAll] = useState(false);
   if (!chips.length) return null;
   const hidden = all ? 0 : Math.max(0, chips.length - CHIP_LIMIT);
   const visible = hidden ? chips.slice(0, CHIP_LIMIT) : chips;
   const remove = (c: (typeof chips)[number]) => {
-    if (!c.node || !c.tree) { onChange({ ...value, freq: value.freq.filter((f) => `freq:${f}` !== c.key) }); return; }
+    if (!c.node || !c.tree) {
+      onChange({ ...value, freq: value.freq.filter((f) => `freq:${f}` !== c.key), state: value.state?.filter((st) => `state:${st}` !== c.key) });
+      return;
+    }
     const sel = new Set(value.selected);
     below(c.node).forEach((k) => sel.delete(k));
     onChange({ ...value, selected: [...normalize(sel, c.tree)] });
@@ -328,7 +345,7 @@ export function LibraryFilterChips({ shifts, employees, frequencies, value, onCh
           {hidden > 0 ? `+${hidden} weitere` : "Weniger anzeigen"}
         </button>
       )}
-      <Link role="button" tabIndex={0} onClick={() => onChange({ selected: [], freq: [] })} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onChange({ selected: [], freq: [] }); } }}>
+      <Link role="button" tabIndex={0} onClick={() => onChange({ selected: [], freq: [], state: [] })} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onChange({ selected: [], freq: [], state: [] }); } }}>
         Alle zurücksetzen
       </Link>
     </div>

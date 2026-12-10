@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Tooltip } from "../atoms/Tooltip";
 
 export interface TextHintProps {
@@ -9,7 +10,8 @@ export interface TextHintProps {
 }
 
 /** One-line text that ends with "…" when it does not fit (or is longer than `max`) and then shows the full text
-    as an SP3 Tooltip on hover — the tooltip is positioned `fixed` from the text's rect so clipping rows never cut it. */
+    as an SP3 Tooltip on hover — the tooltip is positioned `fixed` from the text's rect and rendered in a portal on <body>, so clipping rows never cut it
+    and a faded parent (paused Bibliothek row) never fades it. */
 export function TextHint({ text, max, className = "" }: TextHintProps) {
   const ref = useRef<HTMLSpanElement>(null);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
@@ -24,10 +26,11 @@ export function TextHint({ text, max, className = "" }: TextHintProps) {
   return (
     <span ref={ref} onMouseEnter={show} onMouseLeave={() => setPos(null)} className={`block min-w-0 truncate ${className}`}>
       {shown}
-      {pos && (
-        <span className="fixed z-50 -translate-x-1/2 -translate-y-full" style={{ left: pos.x, top: pos.y - 4 }}>
+      {pos && createPortal(
+        <span className="fixed z-[80] -translate-x-1/2 -translate-y-full" style={{ left: pos.x, top: pos.y - 4 }}>
           <Tooltip>{text}</Tooltip>
-        </span>
+        </span>,
+        document.body,
       )}
     </span>
   );
