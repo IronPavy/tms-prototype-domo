@@ -55,6 +55,8 @@ export interface TaskRowData {
   /** creator + creation timestamp ("12.12.24, 17:15 Uhr") — card footer */
   createdBy?: string;
   createdAt?: string;
+  /** solution type "Formular": the form's name (only without subtasks) */
+  form?: string;
   /** due date + time → DueDateChip */
   due: { date: string; time: string };
   /** task description (searchable) */

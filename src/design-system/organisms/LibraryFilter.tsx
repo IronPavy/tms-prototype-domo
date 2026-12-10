@@ -295,6 +295,8 @@ export interface LibraryFilterChipsProps {
   states?: { id: string; label: string }[];
   value: LibraryFilterValue;
   onChange: (value: LibraryFilterValue) => void;
+  /** plural for "2 von 16 Vorlagen" (default) / "Entwürfen" */
+  noun?: string;
   /** "2 von 16 Vorlagen" */
   shown: number;
   total: number;
@@ -302,7 +304,7 @@ export interface LibraryFilterChipsProps {
 
 /** Row under the Bibliothek toolbar while a filter is applied: "n von m Vorlagen" | one chip per choice (× removes it at once) · "Alle zurücksetzen".
     Chips = SP3 chip look; "Alle zurücksetzen" = SP3 Link (neutral light fill + border, Small Medium, close 12). Nothing is rendered without an applied filter. */
-export function LibraryFilterChips({ shifts, employees, frequencies, states, value, onChange, shown, total }: LibraryFilterChipsProps) {
+export function LibraryFilterChips({ shifts, employees, frequencies, states, value, onChange, shown, total, noun = "Vorlagen" }: LibraryFilterChipsProps) {
   const chips = appliedChips(value, [shifts, employees], frequencies, states);
   // a whole Standort can mean many chips: the first CHIP_LIMIT, then "+n weitere" shows the rest ("Weniger anzeigen" folds them again)
   const [all, setAll] = useState(false);
@@ -320,7 +322,7 @@ export function LibraryFilterChips({ shifts, employees, frequencies, states, val
   };
   return (
     <div role="group" aria-label="Aktive Filter" className="flex flex-wrap items-center gap-x-[var(--sp-space-3x)] gap-y-[var(--sp-space-2x)] w-full">
-      <span className="sp-text-standard text-sp-text-label tabular-nums whitespace-nowrap">{shown} von {total} Vorlagen</span>
+      <span className="sp-text-standard text-sp-text-label tabular-nums whitespace-nowrap">{shown} von {total} {noun}</span>
       <span aria-hidden className="w-px h-4 bg-sp-border-line" />
       {visible.map((c) => (
         <span key={c.key} className="inline-flex items-center h-6 pl-[var(--sp-space-2x)] pr-[var(--sp-space-1x)] gap-[var(--sp-space-1x)] rounded-[var(--sp-radius-pill)] bg-sp-neutral-fill-light border border-solid border-sp-neutral-border-light sp-text-small-medium text-sp-text whitespace-nowrap">

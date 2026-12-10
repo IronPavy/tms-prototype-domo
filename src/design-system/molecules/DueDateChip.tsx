@@ -23,12 +23,12 @@ export function DueDateChip({ date, time, tone = "default", icon = "cal", late, 
   const t = TONES[tone];
   return (
     <span
-      aria-label={`Fällig ${date}, ${time}${subtaskCount !== undefined ? `, ${subtaskCount} Unteraufgaben` : ""}`}
+      aria-label={`Fällig ${date}${time ? `, ${time}` : ""}${subtaskCount !== undefined ? `, ${subtaskCount} Unteraufgaben` : ""}`}
       className={`inline-flex items-center self-start shrink-0 h-5 py-[var(--tms-space-2px)] px-[var(--tms-space-6px)] gap-[var(--sp-space-1x)] border border-solid rounded-[var(--sp-radius-2x)] sp-text-small-medium ${late ? "text-sp-danger-on-surface" : "text-sp-text"} tabular-nums whitespace-nowrap`}
       style={{ background: cssVar(t.bg), borderColor: cssVar(t.border) }}
     >
       <Icon name={icon} color={late ? "var(--sp-danger-on-surface)" : cssVar(t.fg)} />
-      {date}, {time}
+      {date}{time && `, ${time}`}
       {subtaskCount !== undefined && (
         <>
           <Icon name="unordered_list" color={cssVar(t.fg)} />
