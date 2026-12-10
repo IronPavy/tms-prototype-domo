@@ -35,8 +35,16 @@ export function Receiver({ task }: { task: TaskRowData }) {
     solution icon / subtask count "0/n" · SP3 Switch "Aktiv" / "Pausiert" (recurring templates only — a one-time template leaves the slot empty) ·
     divider · three-dot menu with copy · edit · delete icon (like Status: starts the selection mode; `select`) or the selection checkbox.
     Paused: the data cells fade, Fällig shows "Pausiert" (no next due date); switch, menu and delete stay fully visible. */
-export function LibraryRow({ task, onOpen, onAction, select, onPause, open }: {
+export function LibraryRow({ task, onOpen, onAction, select, onPause, open, caret = true, meta, noun = "Vorlage", actions = ["copy", "edit"] }: {
   task: TaskRowData; onOpen?: () => void; onAction?: (a: TaskAction) => void; select?: RowSelect;
+  /** caret at the start (the row expands) — Entwürfe have none (a row click continues the draft) */
+  caret?: boolean;
+  /** extra text on the schedule line, after the schedule ("Erstellt 09.12.26, 14:30") */
+  meta?: string;
+  /** "Vorlage" / "Entwurf" — delete hint and labels */
+  noun?: string;
+  /** entries of the three-dot menu */
+  actions?: TaskAction[];
   /** expanded (SP3 Details Item Open=true: caret up, row in the DataGrid Row "Selected" fill) — the host renders the content below */
   open?: boolean;
   /** the switch: `true` = pause, `false` = activate */
@@ -57,23 +65,25 @@ export function LibraryRow({ task, onOpen, onAction, select, onPause, open }: {
     >
       <span className="flex items-center gap-[var(--sp-space-2x)] min-w-0">
       {/* SP3 Details Item caret (16px, start): down = closed, up = open */}
-      <Icon name="expanded" color="var(--sp-icon)" className={`shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+      {caret && <Icon name="expanded" color="var(--sp-icon)" className={`shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />}
       <span className={`flex flex-col gap-[var(--sp-space-1x)] min-w-0 ${fade}`}>
         <span className="flex items-center gap-[var(--sp-space-2x)] min-w-0">
           <TextHint text={task.title} className="sp-text-medium text-sp-text" />
           {task.high && <PriorityIndicator />}
         </span>
         <span className="flex items-center gap-[var(--sp-space-2x)] min-w-0">
-          <span className="flex items-center gap-[var(--sp-space-1x)] shrink-0 sp-text-small text-sp-text-label">
+          {/* the schedule (+ "Erstellt …") may shorten with "…" on narrow screens — it never runs into the receiver column */}
+          <span className={`flex items-center gap-[var(--sp-space-1x)] min-w-0 sp-text-small text-sp-text-label ${meta ? "" : "shrink-0"}`}>
             {task.recurring && <Icon name="repeat" color="var(--sp-icon)" />}
-            {task.schedule}
+            <span className="truncate">{[task.schedule, meta].filter(Boolean).join(" · ")}</span>
           </span>
           <Tags tags={task.tags} />
         </span>
       </span>
       </span>
 
-      <span className={`flex min-w-0 ${fade}`}><Receiver task={task} /></span>
+      {/* a draft may have no receiver yet: "—" */}
+      <span className={`flex min-w-0 ${fade}`}>{task.person ? <Receiver task={task} /> : <span className="sp-text-standard text-sp-text-placeholder" aria-label="Kein Empfänger">—</span>}</span>
 
       {/* next due date of the template — neutral, a template has no status; a paused template has none */}
       <span className={`flex ${fade}`}>
@@ -89,7 +99,11 @@ export function LibraryRow({ task, onOpen, onAction, select, onPause, open }: {
       </span>
 
       <span className={`flex flex-col items-start justify-center gap-[var(--sp-space-1x)] ${fade}`}>
-        {!subs.length ? (
+        {!subs.length && task.form ? (
+          <IconHint label={`Formular: ${task.form}`} className="size-8 rounded-[var(--sp-radius-2x)] focus-visible:shadow-[var(--sp-focus-brand)]">
+            <Icon name="form" size={20} color="var(--sp-icon)" />
+          </IconHint>
+        ) : !subs.length ? (
           <IconHint label={sol.label} className="size-8 rounded-[var(--sp-radius-2x)] focus-visible:shadow-[var(--sp-focus-brand)]">
             <Icon name={sol.icon} size={20} color="var(--sp-icon)" />
           </IconHint>
@@ -113,15 +127,15 @@ export function LibraryRow({ task, onOpen, onAction, select, onPause, open }: {
       <span aria-hidden className="w-px h-8 bg-sp-border-line" />
 
       {/* three-dot menu first, then the delete icon at the right end */}
-      {onAction ? <TaskRowMenu task={task} actions={["copy", "edit"]} onAction={onAction} /> : <span />}
+      {onAction ? <TaskRowMenu task={task} actions={actions} onAction={onAction} /> : <span />}
       {/* delete icon (starts the selection mode) / selection checkbox */}
       {select ? (
         <RowSelectBox
           checked={select.checked}
           onChange={select.onChange}
           trash={select.trash}
-          trashHint="Vorlage löschen"
-          label={select.trash ? `Vorlage „${task.title}“ löschen` : `Vorlage „${task.title}“ auswählen`}
+          trashHint={`${noun} löschen`}
+          label={select.trash ? `${noun} „${task.title}“ löschen` : `${noun} „${task.title}“ auswählen`}
         />
       ) : <span />}
     </div>

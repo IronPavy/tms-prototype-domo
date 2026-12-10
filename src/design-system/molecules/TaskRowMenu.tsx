@@ -4,12 +4,13 @@ import { MenuListItem } from "./MenuListItem";
 import { Popover } from "./Popover";
 import type { TaskRowData } from "./TaskRow";
 
-export type TaskAction = "copy" | "edit" | "delete";
+export type TaskAction = "copy" | "edit" | "delete" | "continue";
 
 const ITEMS: Record<TaskAction, { label: string; icon: IconName }> = {
   copy: { label: "Kopieren", icon: "copy" },
   edit: { label: "Bearbeiten", icon: "edit" },
   delete: { label: "Löschen", icon: "delete" },
+  continue: { label: "Fortsetzen", icon: "edit" },
 };
 
 /** actions per status: open / overdue = copy · edit · delete; completed = copy · delete */

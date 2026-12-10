@@ -19,12 +19,17 @@ export interface LibraryListProps {
   renderDetails?: (task: TaskRowData) => ReactNode;
   /** endless list: the host passes only the loaded templates + this row ("Weitere Vorlagen werden geladen …") */
   footer?: ReactNode;
+  /** row options — Entwürfe: no caret, "Erstellt …" on the schedule line, noun "Entwurf", menu Fortsetzen · Kopieren */
+  caret?: boolean;
+  meta?: (task: TaskRowData) => string | undefined;
+  noun?: string;
+  actions?: TaskAction[];
 }
 
 /** Bibliothek: every task template ever created, one SP3 "Card" Filled (surface/raised, radius 3x) with 76px rows separated by a light line.
     A row click opens / closes it (SP3 Details Item behaviour): the content sits under the row in "card filled", indented to the title. 
     Scrolls horizontally below ~960px. */
-export function LibraryList({ tasks, onOpen, onAction, empty, select, onPause, openId, renderDetails, footer }: LibraryListProps) {
+export function LibraryList({ tasks, onOpen, onAction, empty, select, onPause, openId, renderDetails, footer, caret, meta, noun, actions }: LibraryListProps) {
   if (!tasks.length) return <div className="flex justify-center py-[var(--sp-space-6x)]">{empty ?? <EmptyTasks />}</div>;
   return (
     <div className="overflow-x-auto bg-sp-surface-raised rounded-[var(--sp-radius-3x)]">
@@ -33,7 +38,7 @@ export function LibraryList({ tasks, onOpen, onAction, empty, select, onPause, o
         {tasks.map((t, i) => (
           <Fragment key={t.id}>
             {i > 0 && <hr className="m-0 mx-[var(--sp-space-4x)] border-0 border-t border-solid border-sp-neutral-fill-light" />}
-            <LibraryRow task={t} open={openId === t.id} onOpen={() => onOpen?.(t)} onAction={onAction && ((a) => onAction(a, t))} select={select?.(t)} onPause={onPause && ((p) => onPause(t, p))} />
+            <LibraryRow task={t} open={openId === t.id} onOpen={() => onOpen?.(t)} onAction={onAction && ((a) => onAction(a, t))} select={select?.(t)} onPause={onPause && ((p) => onPause(t, p))} caret={caret} meta={meta?.(t)} noun={noun} actions={actions} />
             {openId === t.id && renderDetails && (
               <div className="bg-[var(--sp-card-filled)] border-0 border-t border-solid border-sp-border-line pt-[var(--sp-space-4x)] pb-[var(--sp-space-6x)] pr-[var(--sp-space-4x)] pl-[calc(var(--sp-space-4x)+var(--sp-space-6x))]">
                 {renderDetails(t)}

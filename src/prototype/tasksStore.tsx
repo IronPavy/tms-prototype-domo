@@ -4,9 +4,11 @@ import { Button, Modal, NewTaskModal, TaskDetailModal, Toast, type TaskAction, d
 import { addDays, sameDay, startOfDay } from "@/design-system/utils/date";
 import { ALL_SCOPE, TODAY, assignment, taskGroups, compareDue, recipientIds, recipientsForScope, resolveRecipient, type CreatedStat } from "./data";
 import { useScope } from "./scope";
+import type { Draft } from "./drafts";
+import { toInputDate, type DueSettings } from "@/design-system/utils/due";
 
 export interface CreatedTask { task: TaskRowData; day: Date }
-export interface Draft { id: string; values: NewTaskValues; savedAt: string }
+export type { Draft } from "./drafts";
 
 const PUBLISHED_FORMS = FORMS.filter((f) => f.published).map((f) => ({ id: f.id, name: f.name }));
 
@@ -18,6 +20,8 @@ interface TasksStore {
   /** `preset` = values to start a new task with (e.g. a form as solution type) */
   openNewTask: (draftId?: string, preset?: Partial<NewTaskValues>) => void;
   deleteDraft: (id: string) => void;
+  /** asks first ("Entwurf löschen?"), then deletes with an undo toast */
+  deleteDrafts: (ids: string[], onDeleted?: () => void) => void;
   /** open the task detail modal (centred); `list` = the tasks of the view it was opened from, in display order (Vorherige / Nächste) */
   openDetail: (task: TaskRowData, list?: TaskRowData[]) => void;
   /** apply edits made in the detail modal to the groups of the Tasks page */
@@ -41,13 +45,35 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const stamp = (d: Date) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${String(d.getFullYear()).slice(2)}, ${pad(d.getHours())}:${pad(d.getMinutes())} Uhr`;
 const ME = "Michael Potsch";
 
-const seedDraft = (id: string, daysAgo: number, v: Partial<NewTaskValues>): Draft => ({
-  id, savedAt: stamp(new Date(startOfDay(addDays(TODAY, -daysAgo)).getTime() + (9 + daysAgo) * 3600e3 + 17 * 60e3)), values: { ...emptyTask(TODAY), ...v },
+/** created-at text without "Uhr" — "09.12.26, 14:30" */
+const at = (daysAgo: number, hh: number, mm: number) => { const d = addDays(startOfDay(TODAY), -daysAgo); d.setHours(hh, mm); return stamp(d).replace(" Uhr", ""); };
+/** due settings for a seed draft: repeat · start (days from today) · time; weekly = the ticked weekdays (0 = Mo) */
+const due = (repeat: DueSettings["repeat"], startIn: number, time: string, weekdays: number[] = [0], timeMode: DueSettings["timeMode"] = "time"): DueSettings => ({
+  repeat, start: toInputDate(addDays(startOfDay(TODAY), startIn)), end: "",
+  days: Array(7).fill(true), weeks: [Array.from({ length: 7 }, (_, i) => weekdays.includes(i))],
+  timeMode, time, from: time, to: time,
 });
+const seedDraft = (id: string, created: [number, number, number], v: Partial<NewTaskValues>, extra: { dueSet?: boolean; tags?: string[] } = {}): Draft => ({
+  id, createdAt: at(...created), savedAt: at(...created), values: { ...emptyTask(TODAY), ...v }, ...extra,
+});
+/** 15 drafts covering every case: one-time / daily / weekly / monthly / yearly / no date · person / shift / several people / nobody ·
+    check / photo / file / form / subtasks · high priority · description + attachments. Newest first. */
 const SEED_DRAFTS: Draft[] = [
-  seedDraft("d1", 1, { title: "Notausgänge prüfen", recipients: ["p9", "p14", "p15"], proof: "check", subtasks: ["Ausgang 1", "Ausgang 2"] }),
-  seedDraft("d2", 2, { title: "Allergene der Speisekarte prüfen", recipients: ["p1", "p4"], proof: "attachment", priority: true }),
-  seedDraft("d3", 4, { title: "Terrasse grundreinigen", recipients: ["p6"], proof: "photo" }),
+  seedDraft("d1", [0, 14, 30], { title: "Notausgänge prüfen", recipients: ["s6"], proof: "check", due: due("none", 2, "09:00") }, { tags: ["Sicherheit"] }),
+  seedDraft("d2", [0, 11, 5], { title: "Kassensturz Wochenende", recipients: ["s5"], proof: "attachment", priority: true, due: due("daily", 0, "22:00") }, { tags: ["Kasse"] }),
+  seedDraft("d3", [1, 16, 40], { title: "Allergene der Speisekarte prüfen", recipients: [], proof: "photo", priority: true, due: due("weekly", 0, "10:00", [0]) }, { tags: ["HACCP"] }),
+  seedDraft("d4", [1, 9, 12], { title: "Hygieneschulung planen", recipients: ["s1"], proof: "attachment", description: "Termin mit dem Schulungsanbieter abstimmen und alle Mitarbeitenden der Küche einladen." }, { dueSet: false, tags: ["Schulung"] }),
+  seedDraft("d5", [2, 13, 20], { title: "Lieferantenrechnungen ablegen", recipients: ["p3", "p1", "p4"], proof: "attachment", due: due("monthly", 21, "18:00") }, { tags: ["Büro"] }),
+  seedDraft("d6", [3, 17, 45], { title: "Terrasse grundreinigen", recipients: ["p6"], proof: "check", subtasks: ["Boden kehren", "Tische abwischen", "Stühle reinigen", "Sonnenschirme prüfen"], subtaskProofs: ["check", "check", "check", "photo"], due: due("weekly", 0, "08:00", [5]) }, { tags: ["Reinigung"] }),
+  seedDraft("d7", [4, 10, 30], { title: "Gästefeedback erfassen", recipients: ["p11"], proof: "check", form: { id: "f4", name: "Schadensmeldung" }, due: due("daily", 0, "15:00") }, { tags: ["Service"] }),
+  seedDraft("d8", [5, 8, 55], { title: "Grundreinigung Küche (Sommerpause)", recipients: ["s9"], proof: "photo", due: due("yearly", 217, "06:00") }, { tags: ["Reinigung", "HACCP"] }),
+  seedDraft("d9", [6, 19, 10], { title: "Inventur Weinkeller", recipients: ["p12"], proof: "attachment", due: due("none", 20, "20:00") }, { tags: ["Inventur"] }),
+  seedDraft("d10", [7, 7, 50], { title: "Kühlraum-Temperatur kontrollieren", recipients: ["s2"], proof: "check", form: { id: "f1", name: "Kühlraum-Temperatur prüfen" }, due: due("daily", 0, "18:00") }, { tags: ["HACCP"] }),
+  seedDraft("d11", [8, 12, 15], { title: "Neue Kaffeesorte vorstellen", recipients: ["p7", "p13"], proof: "check" }, { dueSet: false }),
+  seedDraft("d12", [10, 15, 0], { title: "Fensterreinigung Gastraum", recipients: ["p10"], proof: "photo", due: due("monthly", 5, "07:00") }, { tags: ["Reinigung"] }),
+  seedDraft("d13", [12, 9, 40], { title: "Schichtübergabe dokumentieren", recipients: ["s3"], proof: "check", subtasks: ["Kasse übergeben", "Bestand notieren", "Besonderheiten eintragen"], subtaskProofs: ["check", "attachment", "check"], due: due("weekly", 0, "14:00", [0, 2, 4]) }, { tags: ["Kasse", "Service"] }),
+  seedDraft("d14", [15, 11, 25], { title: "Brandschutzordnung aushängen", recipients: ["p14"], proof: "photo", priority: true, attachments: ["Brandschutzordnung_2027.pdf"], description: "Neue Brandschutzordnung ausdrucken und an allen Ausgängen aushängen. Foto vom Aushang machen.", due: due("none", 6, "", [0], "allday") }, { tags: ["Sicherheit"] }),
+  seedDraft("d15", [20, 16, 5], { title: "Jahresgespräche vorbereiten", recipients: [], proof: "check" }, { dueSet: false, tags: ["Personal"] }),
 ];
 
 /** Task row from the modal values — due in the past = overdue, else open */
@@ -111,6 +137,7 @@ export function TasksProvider({ children, onView }: { children: ReactNode; onVie
   const [drafts, setDrafts] = useState<Draft[]>(SEED_DRAFTS);
   const [modal, setModal] = useState<{ draftId?: string; copy?: NewTaskValues } | null>(null);
   const [deleted, setDeleted] = useState<string[]>([]);
+  const [confirmDrafts, setConfirmDrafts] = useState<{ ids: string[]; onDeleted?: () => void } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<{ tasks: TaskRowData[]; onDeleted?: () => void } | null>(null);
   const [toast, setToast] = useState<{ id: string; message: string; undo?: () => void; noView?: boolean } | null>(null);
   const [counter, setCounter] = useState(1);
@@ -138,6 +165,7 @@ export function TasksProvider({ children, onView }: { children: ReactNode; onVie
     drafts,
     openNewTask: (draftId, preset) => setModal(preset ? { copy: { ...emptyTask(TODAY), ...preset } } : { draftId }),
     deleteDraft: (id) => setDrafts((d) => d.filter((x) => x.id !== id)),
+    deleteDrafts: (ids, onDeleted) => { if (ids.length) setConfirmDrafts({ ids, onDeleted }); },
     openDetail: (task, list = []) => { setEditing(false); setEditFromList(false); setDetailList(list); setDetail(task); },
     taskAction: (action, task) => {
       if (action === "copy") setModal({ copy: { ...valuesFromTask({ ...task, ...edits[task.id] }), title: `${(edits[task.id]?.title ?? task.title)} (Kopie)` } });
@@ -188,7 +216,9 @@ export function TasksProvider({ children, onView }: { children: ReactNode; onVie
   };
   const saveDraft = (v: NewTaskValues) => {
     const id = modal?.draftId ?? `d-${Date.now()}`;
-    const next: Draft = { id, values: v, savedAt: stamp(new Date()) };
+    const prev = drafts.find((x) => x.id === id);
+    const now = stamp(new Date()).replace(" Uhr", "");
+    const next: Draft = { id, values: v, savedAt: now, createdAt: prev?.createdAt ?? now, tags: prev?.tags };
     setDrafts((d) => (d.some((x) => x.id === id) ? d.map((x) => (x.id === id ? next : x)) : [next, ...d]));
     setModal(null);
     setToast({ id, message: "Draft saved." });
@@ -283,6 +313,46 @@ export function TasksProvider({ children, onView }: { children: ReactNode; onVie
           onClose={() => { setEditing(false); if (editFromList) setDetail(null); }}
         />
       )}
+      {confirmDrafts && (() => {
+        const list = drafts.filter((d) => confirmDrafts.ids.includes(d.id));
+        const one = list.length === 1 ? list[0] : null;
+        const close = () => setConfirmDrafts(null);
+        return (
+          <Modal
+            title={one ? "Entwurf löschen?" : `${list.length} Entwürfe löschen?`}
+            titleSize="h3"
+            width={440}
+            onClose={close}
+            footer={
+              <>
+                <Button variant="tertiary" label="Abbrechen" onClick={close} />
+                <Button
+                  variant="primary"
+                  danger
+                  icon="delete"
+                  label="Löschen"
+                  onClick={() => {
+                    const before = drafts;
+                    setDrafts((d) => d.filter((x) => !confirmDrafts.ids.includes(x.id)));
+                    confirmDrafts.onDeleted?.();
+                    close();
+                    setToast({
+                      id: `deldraft-${confirmDrafts.ids.join("-")}`,
+                      message: one ? `Entwurf „${one.values.title}“ gelöscht.` : `${list.length} Entwürfe gelöscht.`,
+                      noView: true,
+                      undo: () => { setDrafts(before); setToast(null); },
+                    });
+                  }}
+                />
+              </>
+            }
+          >
+            <p className="m-0 sp-text-body-standard text-sp-text">
+              {one ? `Möchten Sie den Entwurf „${one.values.title}“ wirklich löschen?` : `Möchten Sie die ${list.length} ausgewählten Entwürfe wirklich löschen?`} Direkt danach können Sie das Löschen noch rückgängig machen.
+            </p>
+          </Modal>
+        );
+      })()}
       {confirmDelete && (() => {
         const list = confirmDelete.tasks;
         const one = list.length === 1 ? list[0] : null;

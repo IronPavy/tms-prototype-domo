@@ -7,6 +7,7 @@ import { TODAY, dueDateKey, dueSortKey, statsForRange, taskInScope, taskGroupsFo
 import { FREQUENCIES, LIBRARY_STATES, buildTree, libraryRuns, libraryTasks, matchesLibraryFilter, runLabel } from "./library";
 import { ScopeFilters, usePeriod, useScope } from "./scope";
 import { useTasks, withCreatedTasks } from "./tasksStore";
+import { DRAFT_FREQUENCIES, draftRow } from "./drafts";
 
 
 const TYPES = [
@@ -52,13 +53,14 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
   const views = listTab ? VIEWS : VIEWS.filter((v) => v.id !== "calendar");
   // Status tab: all three views can be chosen (tooltips "Liste" / "Karten" / "Kalender"); elsewhere Karten / Kalender stay greyed out
   const filterRowViews: typeof VIEWS = tab === "status" ? views.map(({ hint: _hint, disabled: _disabled, ...v }) => v) : views;
-  const tabViews = tab === "library" ? views : filterRowViews;
+  const libLike = tab === "library" || tab === "drafts"; // Bibliothek + Entwürfe share the toolbar (search · Filter · view switch) and the row layout
+  const tabViews = libLike ? views : filterRowViews;
   const shownView = tabViews.some((v) => v.id === view && !v.disabled) ? view : "list";
 
   // Aufgaben filters by group only (no Location dropdown here), so a location picked on the Dashboard does not apply
   const fullScope = useScope();
   const scope = useMemo(() => ({ ...fullScope, locations: [] }), [fullScope]);
-  const { created, createdStats, drafts, openNewTask, deleteDraft, recipientNames, openDetail, withEdits, withEditsList, taskAction, deleteTasks, setPaused } = useTasks();
+  const { created, createdStats, drafts, openNewTask, deleteDrafts, openDetail, withEdits, withEditsList, taskAction, deleteTasks, setPaused } = useTasks();
 
   // Bibliothek: every template ever created · filter by shift / employee / frequency / Aktiv–Pausiert (applied with "Anwenden")
   const [libFilter, setLibFilter] = useState<LibraryFilterValue>({ selected: [], freq: [], state: [] });
@@ -94,7 +96,14 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
   // Bibliothek: search (title, tags, receiver …) AND the applied filter
   const libTasks = libBase.filter((t) => searchMatch(t) && matchesLibraryFilter(t, libSel, libFreq, libState));
   const libFiltered = !!q || libFilter.selected.length > 0 || libFilter.freq.length > 0 || (libFilter.state?.length ?? 0) > 0;
-  const resetAll = () => { setLibFilter({ selected: [], freq: [], state: [] }); setActive(new Set(statuses.map((s) => s.key))); setType("all"); setDueFilter("all"); setTplFilter(null); clearSearch(); };
+  // Entwürfe: the same search + filter (Schicht · Mitarbeiter · Häufigkeit incl. Einmalig — no Status tab); a draft without receiver stays in every group scope
+  const [draftFilter, setDraftFilter] = useState<LibraryFilterValue>({ selected: [], freq: [] });
+  const draftBase = useMemo(() => drafts.map(draftRow), [drafts]).filter((t) => !t.person || taskInScope(scope, t));
+  const draftSel = useMemo(() => new Set(draftFilter.selected), [draftFilter]);
+  const draftFreq = useMemo(() => new Set(draftFilter.freq), [draftFilter]);
+  const draftTasks = draftBase.filter((t) => searchMatch(t) && matchesLibraryFilter(t, draftSel, draftFreq));
+  const draftFiltered = !!q || draftFilter.selected.length > 0 || draftFilter.freq.length > 0;
+  const resetAll = () => { setLibFilter({ selected: [], freq: [], state: [] }); setDraftFilter({ selected: [], freq: [] }); setActive(new Set(statuses.map((s) => s.key))); setType("all"); setDueFilter("all"); setTplFilter(null); clearSearch(); };
 
   // list: status pills · type · due · search applied to every group
   const matches = (t: TaskRowData) =>
@@ -122,11 +131,12 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
   const [shown, setShown] = useState(PAGE);
   const listKey = [tab, [...active].join(), type, dueFilter, query, tplFilter, JSON.stringify(period), JSON.stringify(scope), shownView].join("|");
   // any filter change (Bibliothek filter included) leaves the selection mode
-  useEffect(() => { setShown(PAGE); setSelected([]); setSelectMode(false); }, [listKey, libFilter]);
+  useEffect(() => { setShown(PAGE); setSelected([]); setSelectMode(false); }, [listKey, libFilter, draftFilter]);
   const loadRef = useRef<HTMLDivElement>(null);
   // Bibliothek pages the same way (15 templates, then the next 15 while scrolling)
-  const more = shown < (tab === "library" ? libTasks.length : listOrder.length);
-  const libShown = libTasks.slice(0, shown);
+  const rows = tab === "drafts" ? draftTasks : libTasks; // Bibliothek / Entwürfe rows after search + filter
+  const more = shown < (libLike ? rows.length : listOrder.length);
+  const libShown = rows.slice(0, shown);
   useEffect(() => {
     const el = loadRef.current;
     if (!el || !more) return;
@@ -167,8 +177,8 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
     },
   });
   // Bibliothek: the same selection mode — delete icon per template, then checkboxes; every template can be deleted, all are shown at once
-  const libSelected = libTasks.filter((t) => selected.includes(t.id));
-  const libAllState = stateOf(libTasks.slice(0, shown).map((t) => t.id));
+  const libSelected = rows.filter((t) => selected.includes(t.id));
+  const libAllState = stateOf(libShown.map((t) => t.id));
   const libRowSelect = (t: TaskRowData) => ({
     trash: !selectMode,
     checked: selected.includes(t.id),
@@ -245,13 +255,13 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
             { id: "action", label: "Handlungsbedarf", count: actionCount, countTone: "error" },
             { id: "library", label: "Bibliothek", count: libBase.length },
             // red tint while there are drafts, grey at 0
-            { id: "drafts", label: "Entwürfe", count: drafts.length, countTone: drafts.length > 0 ? "error" : undefined },
+            { id: "drafts", label: "Entwürfe", count: drafts.length },
           ]}
         />
       </div>
 
       {/* fixed while scrolling: Status = filters · view switch · search; Bibliothek = search · Filter · view switch in one row; Entwürfe: none yet (own story) */}
-      {(listTab || tab === "library") && (
+      {(listTab || libLike) && (
       <div className="sticky top-0 z-20 -mx-[var(--sp-space-6x)] -mt-[var(--sp-space-4x)] px-[var(--sp-space-6x)] py-[var(--sp-space-3x)] flex flex-col gap-[var(--sp-space-4x)] bg-sp-surface-default shadow-[0_1px_0_var(--sp-border-line)]">
         {/* status filter (toggles, all on by default) · type · view — Status + Handlungsbedarf only */}
         {listTab && (
@@ -311,7 +321,7 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
             onClear={clearSearch}
             maxLength={40}
             clearLabel="Suche zurücksetzen"
-            placeholder="Aufgaben durchsuchen"
+            placeholder={tab === "drafts" ? "Entwürfe durchsuchen" : "Aufgaben durchsuchen"}
             className="w-full"
           />
           {tooShort && <span role="alert" className="sp-text-small text-sp-danger-on-surface">Bitte mindestens 3 Zeichen eingeben und Enter drücken.</span>}
@@ -326,8 +336,10 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
             </span>
           )}
           {/* Bibliothek: Filter button right of the search, view switch at the right end */}
-          {tab === "library" && (<>
-            <LibraryFilter shifts={libTree.shifts} employees={libTree.employees} frequencies={FREQUENCIES} states={LIBRARY_STATES} value={libFilter} onApply={setLibFilter} />
+          {libLike && (<>
+            {tab === "drafts"
+              ? <LibraryFilter key="drafts" shifts={libTree.shifts} employees={libTree.employees} frequencies={DRAFT_FREQUENCIES} value={draftFilter} onApply={setDraftFilter} />
+              : <LibraryFilter key="library" shifts={libTree.shifts} employees={libTree.employees} frequencies={FREQUENCIES} states={LIBRARY_STATES} value={libFilter} onApply={setLibFilter} />}
             {/* while selecting, the selection toolbar takes the place of the view switch (like Status) */}
             {selectMode && shownView === "list" ? (
               <div role="toolbar" aria-label="Auswahl" className="ml-auto flex flex-wrap items-center gap-[var(--sp-space-3x)]">
@@ -338,7 +350,7 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
                 <span aria-hidden className="w-px h-6 bg-sp-border-line" />
                 <span className="sp-text-medium text-sp-text whitespace-nowrap tabular-nums">{libSelected.length} ausgewählt</span>
                 <Button variant="secondary" label="Abbrechen" onClick={exitSelect} />
-                <Button variant="primary" danger icon="delete" label={`${libSelected.length} löschen`} disabled={!libSelected.length} onClick={() => deleteTasks(libSelected, exitSelect)} />
+                <Button variant="primary" danger icon="delete" label={`${libSelected.length} löschen`} disabled={!libSelected.length} onClick={() => (tab === "drafts" ? deleteDrafts(libSelected.map((t) => t.id), exitSelect) : deleteTasks(libSelected, exitSelect))} />
               </div>
             ) : (
               <div className="ml-auto">
@@ -361,6 +373,18 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
           )}
         </div>
         {/* Bibliothek: the applied filter as chips (× removes one) · "n von m Vorlagen" · Alle zurücksetzen — only while a filter is applied */}
+        {tab === "drafts" && (
+          <LibraryFilterChips
+            shifts={libTree.shifts}
+            employees={libTree.employees}
+            frequencies={DRAFT_FREQUENCIES}
+            value={draftFilter}
+            onChange={setDraftFilter}
+            shown={draftTasks.length}
+            total={draftBase.length}
+            noun="Entwürfen"
+          />
+        )}
         {tab === "library" && (
           <LibraryFilterChips
             shifts={libTree.shifts}
@@ -419,41 +443,53 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
             action={filtersActive ? <Button variant="primary" label="Zurücksetzen" onClick={resetAll} /> : undefined}
           />
         </div>
-      ) : tab === "drafts" && !drafts.length ? (
-        <div className="flex justify-center py-[var(--sp-space-6x)]"><EmptyTasks /></div>
-      ) : tab === "drafts" && shownView === "cards" ? (
+      ) : tab === "drafts" && shownView === "cards" && draftTasks.length ? (
         /* Drafts as cards — same grid as the task cards (max 4 per row, min 300px) */
         <div
           className="grid gap-[var(--sp-space-4x)]"
           style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, max(300px, calc((100% - 3 * var(--sp-space-4x)) / 4))), 1fr))" }}
         >
-          {drafts.map((d) => (
+          {draftTasks.map((d) => (
             <article key={d.id} className="flex flex-col gap-[var(--sp-space-4x)] p-[var(--sp-space-4x)] bg-sp-surface-raised border border-solid border-sp-border-line rounded-[var(--sp-radius-3x)]">
               <div className="flex flex-col gap-[var(--sp-space-1x)] min-w-0">
-                <span className="sp-text-medium text-sp-text truncate">{d.values.title || "Entwurf ohne Titel"}</span>
-                <span className="sp-text-small text-sp-text-label truncate">{recipientNames(d.values.recipients) || "Kein Empfänger"}</span>
-                <span className="sp-text-small text-sp-text-label truncate">Gespeichert {d.savedAt}</span>
+                <span className="sp-text-medium text-sp-text truncate">{d.title}</span>
+                <span className="sp-text-small text-sp-text-label truncate">{d.person || "—"}</span>
+                <span className="sp-text-small text-sp-text-label truncate">{[d.schedule, `Erstellt ${d.createdAt}`].filter(Boolean).join(" · ")}</span>
               </div>
               <div className="flex items-center justify-between gap-[var(--sp-space-2x)] mt-auto">
                 <Button variant="primary" icon="edit" label="Fortsetzen" onClick={() => openNewTask(d.id)} />
-                <Button variant="tertiary" icon="delete" label="Löschen" onClick={() => deleteDraft(d.id)} />
+                <Button variant="tertiary" icon="delete" label="Löschen" onClick={() => deleteDrafts([d.id])} />
               </div>
             </article>
           ))}
         </div>
       ) : tab === "drafts" ? (
-        <div className="flex flex-col bg-sp-surface-raised rounded-[var(--sp-radius-3x)]">
-          {drafts.length ? drafts.map((d, i) => (
-            <div key={d.id} className={`flex items-center gap-[var(--sp-space-4x)] p-[var(--sp-space-4x)] ${i ? "border-0 border-t border-solid border-sp-neutral-fill-light" : ""}`}>
-              <div className="flex flex-col gap-[var(--sp-space-1x)] flex-1 min-w-0">
-                <span className="sp-text-medium text-sp-text truncate">{d.values.title || "Entwurf ohne Titel"}</span>
-                <span className="sp-text-small text-sp-text-label truncate">{recipientNames(d.values.recipients) || "Kein Empfänger"} · Gespeichert {d.savedAt}</span>
-              </div>
-              <Button variant="primary" icon="edit" label="Fortsetzen" onClick={() => openNewTask(d.id)} />
-              <Button variant="tertiary" icon="delete" label="Löschen" onClick={() => deleteDraft(d.id)} />
+        /* Entwürfe — the Bibliothek / Status row layout: no caret, "Erstellt …" on the schedule line, missing info = "—"; a row click continues the draft */
+        <LibraryList
+          tasks={libShown}
+          caret={false}
+          noun="Entwurf"
+          actions={["continue", "copy"]}
+          meta={(t) => `Erstellt ${t.createdAt}`}
+          onOpen={(t) => openNewTask(t.id)}
+          onAction={(a, t) => {
+            if (a === "copy") { const d = drafts.find((x) => x.id === t.id); if (d) openNewTask(undefined, { ...d.values, title: `${d.values.title} (Kopie)` }); }
+            else openNewTask(t.id);
+          }}
+          select={libRowSelect}
+          footer={more && (
+            <div ref={loadRef} className="flex items-center justify-center gap-[var(--sp-space-2x)] p-[var(--sp-space-4x)] sp-text-standard text-sp-text-label">
+              <Icon name="refresh" color="var(--sp-icon)" />Weitere Entwürfe werden geladen …
             </div>
-          )) : <div className="flex justify-center py-[var(--sp-space-6x)]"><EmptyTasks /></div>}
-        </div>
+          )}
+          empty={
+            <EmptyTasks
+              title="Keine Entwürfe"
+              text={q ? `Keine Entwürfe für „${shownQuery}“ gefunden.` : draftFiltered ? "Keine Entwürfe für die gewählten Filter gefunden." : "Gespeicherte Entwürfe erscheinen hier."}
+              action={draftFiltered ? <Button variant="primary" label="Zurücksetzen" onClick={resetAll} /> : undefined}
+            />
+          }
+        />
       ) : (
         /* Bibliothek — all task templates, with the three-dot menu on every row */
         <LibraryList
