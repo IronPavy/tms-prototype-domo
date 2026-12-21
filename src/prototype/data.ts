@@ -319,9 +319,9 @@ export const RECENT_DONE: RecentDone[] = [
 
 /* ─── By team ────────────────────────────────────────────────── */
 
-/** Only tasks that were due count ("Open" = not due yet, left out). Segments = the matching KPI cards,
-    so labels + colours are identical to the cards and the donut (no "Missed" — it has no card). */
-const DUE_KEYS = ["done", "overdue"] as const;
+/** Only tasks that were due count ("Open" = not due yet, left out): % done = done ÷ (done + missed + overdue).
+    Segments = the matching KPI cards, so labels + colours are identical to the cards and the donut. */
+const DUE_KEYS = ["done", "missed", "overdue"] as const;
 export const TEAM_SEGMENTS: TeamSegmentDef[] = DUE_KEYS.map((k) => {
   const s = STATUSES.find((x) => x.key === k)!;
   return { key: k, label: s.label, tone: s.tone };
@@ -329,10 +329,10 @@ export const TEAM_SEGMENTS: TeamSegmentDef[] = DUE_KEYS.map((k) => {
 
 /** share of each status per team */
 const TEAM_WEIGHTS: { id: string; team: string; w: Record<(typeof DUE_KEYS)[number], number> }[] = [
-  { id: "kitchen", team: "Küche",      w: { done: 0.4,  overdue: 0.15 } },
-  { id: "service", team: "Service",    w: { done: 0.25, overdue: 0.2 } },
-  { id: "house",   team: "Reinigung",  w: { done: 0.2,  overdue: 0.5 } },
-  { id: "shop",    team: "Shop",       w: { done: 0.15, overdue: 0.15 } },
+  { id: "kitchen", team: "Küche",      w: { done: 0.4,  missed: 0.2,  overdue: 0.15 } },
+  { id: "service", team: "Service",    w: { done: 0.25, missed: 0.3,  overdue: 0.2 } },
+  { id: "house",   team: "Reinigung",  w: { done: 0.2,  missed: 0.35, overdue: 0.5 } },
+  { id: "shop",    team: "Shop",       w: { done: 0.15, missed: 0.15, overdue: 0.15 } },
 ];
 
 /** split n by weights, largest remainder — the parts always sum to n */
@@ -449,23 +449,30 @@ const mins = (t: string) => { const [h, m] = t.split(":").map(Number); return h 
 const plus = (t: string, n: number) => { const v = mins(t) + n; return `${pad(Math.floor(v / 60) % 24)}:${pad(v % 60)}`; };
 
 /** status of one occurrence: past days done, today by the clock, future open */
-function occurrence(t: TaskTemplate, d: Date, seed: number): Pick<TaskRowData, "status" | "doneAt" | "missedAt"> {
+function occurrence(t: TaskTemplate, d: Date, seed: number): Pick<TaskRowData, "status" | "doneAt" | "missedAt" | "doneLate"> {
   const offset = diffDays(TODAY, d);
   const now = TODAY.getHours() * 60 + TODAY.getMinutes();
   if (offset > 0 || (offset === 0 && mins(t.time) > now)) return { status: "open" };
   if (offset < 0 && !t.high && (seed * 3) % 11 === 0) {
-    // not done on an earlier day: overdue until the next instance of the series is generated (at the start of its day),
-    // then the system closes it as "missed" (daily → next day, weekly → 7 days later). Only recurring tasks get here.
+    // not done on an earlier day: overdue until the next instance of the series starts (its day at the task's time — server time
+    // Europe/Berlin, not 00:00, not in advance), then the system closes it as "missed" (daily → next day, weekly → 7 days later).
+    // Only recurring tasks get here; one-time tasks stay overdue.
     const next = addDays(startOfDay(d), t.weekday !== undefined ? 7 : 1);
-    if (diffDays(next, TODAY) >= 0) return { status: "missed", missedAt: `${ddmm(next)}${String(next.getFullYear()).slice(2)}, 00:00` };
+    const nextStart = new Date(next.getFullYear(), next.getMonth(), next.getDate(), Math.floor(mins(t.time) / 60), mins(t.time) % 60);
+    if (nextStart <= TODAY) return { status: "missed", missedAt: `${ddmm(next)}${String(next.getFullYear()).slice(2)}, ${t.time}` };
     return { status: "overdue" };
   }
   if (offset === 0 && !t.high && seed % 2 === 0) return { status: "overdue" }; // missed today
   if (offset === 0 && seed % 3 === 0) return { status: "open" }; // late: time passed, day not over
-  const late = (seed * 7) % 13;
+  // done late = it was overdue and completed later the same day (before the next instance started); today only if that time has passed
+  const lateBy = 60 + ((seed * 37) % 180);
+  if (seed % 9 === 4 && mins(t.time) + lateBy < 24 * 60 && (offset < 0 || mins(t.time) + lateBy <= now)) {
+    return { status: "done", doneAt: plus(t.time, lateBy), doneLate: true };
+  }
+  // on time: shortly before the due time
   return {
     status: "done",
-    doneAt: plus(t.time, late),
+    doneAt: plus(t.time, -(3 + ((seed * 7) % 13))),
   };
 }
 
@@ -531,9 +538,11 @@ function subtaskItemsFor(t: TaskTemplate, status: TaskRowData["status"], d: Date
   const names = SUBTASK_NAMES[t.key] ?? Array.from({ length: t.subtasks }, (_, i): [string, "check"] => [`Schritt ${i + 1}`, "check"]);
   return names.slice(0, t.subtasks).map(([title, proof], i) => {
     const fileIds = SUBTASK_FILES[t.key]?.[i] ?? [];
+    // missed: the work done before it was closed stays (read-only) — here the first steps, never all of them
+    const done = status === "done" || (status === "missed" && i < Math.max(1, Math.floor(names.length / 2)));
     return {
-      id: `${t.key}-s${i}`, title, proof, done: status === "done",
-      files: status === "done" && fileIds.length && proof !== "check" ? fileIds.map((id, k) => makeFile(id, d, plus(time, k), person, i * 10 + k)) : undefined,
+      id: `${t.key}-s${i}`, title, proof, done,
+      files: done && fileIds.length && proof !== "check" ? fileIds.map((id, k) => makeFile(id, d, plus(time, k), person, i * 10 + k)) : undefined,
     };
   });
 }

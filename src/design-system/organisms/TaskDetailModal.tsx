@@ -87,11 +87,16 @@ export function TaskDetailModal({ task, subtaskDone, subtaskFiles = {}, onToggle
     ...extraHistory,
     ...((): HistoryEntry[] => {
       if (task.library) return [];
-      if (isDone) return [{ id: "state", title: task.doneBy ? `Erledigt von ${task.doneBy}` : "Erledigt", meta: `${task.due.date}, ${task.doneAt ?? task.due.time}`, state: "done" }];
-      // missed: overdue first, then closed by the system when the next instance was generated (logged with its timestamp)
+      const doneEntry: HistoryEntry = { id: "state", title: task.doneBy ? `Erledigt von ${task.doneBy}` : "Erledigt", meta: `${task.due.date}, ${task.doneAt ?? task.due.time}${task.doneLate ? " · verspätet" : ""}`, state: "done" };
+      // done late: it was overdue first, then completed before the next instance started
+      if (isDone) return task.doneLate
+        ? [{ id: "overdue", title: "Nicht rechtzeitig erledigt", meta: `Überfällig seit ${task.due.date}, ${task.due.time}`, state: "danger" }, doneEntry]
+        : [doneEntry];
+      // missed: overdue first, then closed by the system when the next instance of the series started (logged with its timestamp) —
+      // also when that instance is never created (paused template); work done before stays, read-only
       if (task.status === "missed") return [
         { id: "overdue", title: "Nicht erledigt", meta: `Überfällig seit ${task.due.date}, ${task.due.time}`, state: "danger" },
-        { id: "state", title: "Verpasst – automatisch geschlossen (System)", meta: `${task.missedAt ?? ""} · nächste Wiederholung erstellt`, state: "pending" },
+        { id: "state", title: "Verpasst – automatisch geschlossen (System)", meta: `${task.missedAt ?? ""} · Start der nächsten Wiederholung`, state: "pending" },
       ];
       if (task.status === "overdue") return [{ id: "state", title: "Noch nicht erledigt", meta: `Überfällig seit ${task.due.date}, ${task.due.time}`, state: "danger" }];
       return [{ id: "state", title: "Noch nicht erledigt", meta: task.noDue ? undefined : `Fällig ${task.due.date}, ${task.due.time}`, state: "pending" }];
@@ -164,9 +169,17 @@ export function TaskDetailModal({ task, subtaskDone, subtaskFiles = {}, onToggle
                 )}
                 {/* only when done: when it was completed (no "Noch nicht erledigt" line) */}
                 {!task.library && isDone && (
-                  <span className="inline-flex items-center gap-[var(--sp-space-1x)] sp-text-small" style={{ color: fg }}>
+                  <span className="inline-flex flex-wrap items-center gap-[var(--sp-space-1x)] sp-text-small" style={{ color: fg }}>
                     <Icon name={st.icon} color={fg} />
                     {`Erledigt am ${withWeekday(task.due.date)}, ${task.doneAt ?? task.due.time}`}
+                    {task.doneLate && <StatusChip tone="warning" icon="clock" label="Verspätet" />}
+                  </span>
+                )}
+                {/* missed: when the system closed it */}
+                {!task.library && task.status === "missed" && task.missedAt && (
+                  <span className="inline-flex items-center gap-[var(--sp-space-1x)] sp-text-small" style={{ color: fg }}>
+                    <Icon name={st.icon} color={fg} />
+                    {`Verpasst – automatisch geschlossen am ${task.missedAt}`}
                   </span>
                 )}
               </span>
@@ -200,7 +213,8 @@ export function TaskDetailModal({ task, subtaskDone, subtaskFiles = {}, onToggle
               items={subs}
               done={subtaskDone}
               files={subFiles}
-              readOnly={task.library || task.status === "missed"}
+              readOnly={task.library}
+              locked={task.status === "missed"}
               onToggle={onToggleSubtask}
               onAddFiles={onAddSubtaskFiles}
               onOpenFile={(id, i) => setViewer({ files: subFiles[id], start: i })}

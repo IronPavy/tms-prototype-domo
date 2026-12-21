@@ -137,6 +137,9 @@ export function TasksProvider({ children, onView }: { children: ReactNode; onVie
   const [drafts, setDrafts] = useState<Draft[]>(SEED_DRAFTS);
   const [modal, setModal] = useState<{ draftId?: string; copy?: NewTaskValues } | null>(null);
   const [deleted, setDeleted] = useState<string[]>([]);
+  /** titles of deleted Bibliothek templates — their open + overdue tasks go with them; done + missed tasks stay (history, reports) */
+  const [deletedTemplates, setDeletedTemplates] = useState<string[]>([]);
+  const gone = (t: TaskRowData) => deleted.includes(t.id) || (!t.library && (t.status === "open" || t.status === "overdue") && deletedTemplates.includes(t.title));
   const [confirmDrafts, setConfirmDrafts] = useState<{ ids: string[]; onDeleted?: () => void } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<{ tasks: TaskRowData[]; onDeleted?: () => void } | null>(null);
   const [toast, setToast] = useState<{ id: string; message: string; undo?: () => void; noView?: boolean } | null>(null);
@@ -183,10 +186,10 @@ export function TasksProvider({ children, onView }: { children: ReactNode; onVie
         undo: () => { apply(!paused); setToast(null); },
       });
     },
-    withEditsList: (tasks) => tasks.filter((t) => !deleted.includes(t.id)).map((t) => (edits[t.id] ? { ...t, ...edits[t.id] } : t)),
+    withEditsList: (tasks) => tasks.filter((t) => !gone(t)).map((t) => (edits[t.id] ? { ...t, ...edits[t.id] } : t)),
     withEdits: (groups) => groups.map((g) => ({
       ...g,
-      tasks: g.tasks.filter((t0) => !deleted.includes(t0.id)).map((t0) => {
+      tasks: g.tasks.filter((t0) => !gone(t0)).map((t0) => {
         const t = edits[t0.id] ? { ...t0, ...edits[t0.id] } : t0;
         // ticked subtasks (task detail) show live in the row as "2/5"
         const st = subState[t.id];
@@ -194,7 +197,7 @@ export function TasksProvider({ children, onView }: { children: ReactNode; onVie
       }),
     })),
     recipientNames: (ids) => ids.flatMap((i) => resolveRecipient(i)?.label ?? []).join(", "),
-  }), [created, drafts, edits, subState, deleted]);
+  }), [created, drafts, edits, subState, deleted, deletedTemplates]);
 
   const send = (v: NewTaskValues) => {
     // every selected employee gets a task of their own; the selected shifts share one task
@@ -357,7 +360,7 @@ export function TasksProvider({ children, onView }: { children: ReactNode; onVie
         const list = confirmDelete.tasks;
         const one = list.length === 1 ? list[0] : null;
         const recurring = list.some((t) => t.recurring && !t.library);
-        // Bibliothek: templates are deleted (tasks already created from them stay)
+        // Bibliothek: templates are deleted together with their open + overdue tasks; done + missed tasks stay
         const lib = list.every((t) => t.library);
         const close = () => setConfirmDelete(null);
         return (
@@ -376,7 +379,9 @@ export function TasksProvider({ children, onView }: { children: ReactNode; onVie
                   label="Löschen"
                   onClick={() => {
                     const ids = list.map((t) => t.id);
+                    const titles = lib ? list.map((t) => t.title) : [];
                     setDeleted((d) => [...d, ...ids]);
+                    if (titles.length) setDeletedTemplates((d) => [...d, ...titles]);
                     confirmDelete.onDeleted?.();
                     close();
                     setToast({
@@ -385,7 +390,11 @@ export function TasksProvider({ children, onView }: { children: ReactNode; onVie
                         ? (one ? `Vorlage „${one.title}“ gelöscht.` : `${list.length} Vorlagen gelöscht.`)
                         : one ? `Aufgabe „${one.title}“ gelöscht.` : `${list.length} Aufgaben gelöscht.`,
                       noView: true,
-                      undo: () => { setDeleted((d) => d.filter((x) => !ids.includes(x))); setToast(null); },
+                      undo: () => {
+                        setDeleted((d) => d.filter((x) => !ids.includes(x)));
+                        if (titles.length) setDeletedTemplates((d) => d.filter((x) => !titles.includes(x)));
+                        setToast(null);
+                      },
                     });
                   }}
                 />
@@ -395,7 +404,8 @@ export function TasksProvider({ children, onView }: { children: ReactNode; onVie
             {lib ? (
             <p className="m-0 sp-text-body-standard text-sp-text">
               {one ? `Möchten Sie die Vorlage „${one.title}“ wirklich löschen? Sie wird` : `Möchten Sie die ${list.length} ausgewählten Vorlagen wirklich löschen? Sie werden`} aus
-              der Bibliothek entfernt – bereits erstellte Aufgaben bleiben bestehen. Direkt danach können Sie das Löschen noch rückgängig machen.
+              der Bibliothek entfernt. Offene und überfällige Aufgaben {one ? "dieser Vorlage" : "dieser Vorlagen"} werden ebenfalls gelöscht –
+              erledigte und verpasste Aufgaben bleiben für die Auswertung erhalten. Direkt danach können Sie das Löschen noch rückgängig machen.
             </p>
             ) : (
             <p className="m-0 sp-text-body-standard text-sp-text">

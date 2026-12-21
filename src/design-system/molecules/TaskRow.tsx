@@ -67,8 +67,11 @@ export interface TaskRowData {
   noDue?: boolean;
   /** completion time for done tasks — "done 06:37" under the chip */
   doneAt?: string;
-  /** missed: when the system closed it ("27.11.26, 00:00") — the next instance was generated then */
+  /** missed: when the system closed it ("27.11.26, 06:30") = the start time of the next instance of the series
+      (also when that instance is never created, e.g. the template is paused) */
   missedAt?: string;
+  /** done after its due time (it was overdue, then completed before the next instance started) — "Verspätet erledigt" */
+  doneLate?: boolean;
   proof: TaskProof;
   /** Bibliothek entry (template): the detail shows no status / due date */
   library?: boolean;
@@ -109,7 +112,9 @@ export const STATUS_ICON: Record<TaskStatus, IconName> = { done: "check", missed
 export function TaskDueChip({ task }: { task: TaskRowData }) {
   const st = TASK_STATUS[task.status];
   const tip = task.status === "done" && task.doneAt && task.doneBy
-    ? `Erledigt am ${task.due.date}, ${task.doneAt} von ${task.doneBy}`
+    ? `${task.doneLate ? "Verspätet erledigt" : "Erledigt"} am ${task.due.date}, ${task.doneAt} von ${task.doneBy}`
+    : task.status === "missed" && task.missedAt
+    ? `Verpasst – automatisch geschlossen am ${task.missedAt}`
     : st.label;
   return (
     <IconHint label={tip} className="rounded-[var(--sp-radius-2x)] focus-visible:shadow-[var(--sp-focus-brand)]">
@@ -147,7 +152,7 @@ export function Tags({ tags }: { tags: string[] }) {
 
 /** One task in the list — Sophi's Pet 3 "Row" (478:2811) built from "Table Cell"s, Density=Default:
     fixed height 76 · padding-inline 4x · rows separated by a light 1px neutral/fill/light line · hover / pressed overlay ·
-    overdue = 4px red bar on the left edge.
+    overdue = 4px red bar on the left edge, missed = the same bar in warning (orange).
     Cells: title (Medium, one line, "…" + tooltip) + PriorityIndicator / schedule (repeat icon + Small label) + up to 2 label chips (+N) ·
     Colored Avatar + name (30 characters) / shift or group (Small label) ·
     DueDateChip: status colour + status icon (check · folder · warning), tooltip with the status in words
@@ -170,7 +175,9 @@ export function TaskRow({ task, onOpen, onAction, select }: { task: TaskRowData;
       onKeyDown={(e) => { if (e.key === "Enter") onOpen?.(); }}
       className={`${TASK_GRID} relative h-[76px] px-[var(--sp-space-4x)] cursor-pointer outline-none sp-interactive focus-visible:shadow-[var(--sp-focus-brand)] ${select?.checked && !select.trash ? "bg-sp-selected" : ""}`}
     >
-      {task.status === "overdue" && <span aria-hidden className="absolute left-0 inset-y-0 w-1 bg-sp-danger-fill-normal" />}
+      {(task.status === "overdue" || task.status === "missed") && (
+        <span aria-hidden className={`absolute left-0 inset-y-0 w-1 ${task.status === "overdue" ? "bg-sp-danger-fill-normal" : "bg-sp-warning-fill-normal"}`} />
+      )}
 
       {/* task */}
       <span className="flex flex-col gap-[var(--sp-space-1x)] min-w-0">
@@ -208,12 +215,17 @@ export function TaskRow({ task, onOpen, onAction, select }: { task: TaskRowData;
         ) : null}
       </span>
 
-      {/* due — pill in the status colour with the status icon; tooltip = status in words */}
-      <span className="flex">
+      {/* due — pill in the status colour with the status icon; tooltip = status in words; done after the due time → "Verspätet erledigt" below */}
+      <span className="flex flex-col items-start gap-[var(--sp-space-1x)]">
         {task.noDue ? (
           <span className="sp-text-standard text-sp-text-placeholder" aria-label="Ohne Fälligkeit">—</span>
         ) : (
           <TaskDueChip task={task} />
+        )}
+        {task.status === "done" && task.doneLate && (
+          <span className="inline-flex items-center gap-[var(--sp-space-1x)] sp-text-small text-sp-warning-on-surface whitespace-nowrap">
+            <Icon name="clock" color="var(--sp-warning-on-surface)" />Verspätet erledigt
+          </span>
         )}
       </span>
 

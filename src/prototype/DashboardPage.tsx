@@ -30,6 +30,9 @@ export default function DashboardPage({ onNavigate }: { onNavigate?: (id: string
   const stats = statsForRange(range, scope, createdStats);
   const all = stats.find((s) => s.key === "all")!.value;
   const done = stats.find((s) => s.key === "done")!.value;
+  /** completion rate = done ÷ (done + missed + overdue) — open tasks (not due yet) never count */
+  const val = (k: StatKey) => stats.find((s) => s.key === k)?.value ?? 0;
+  const due = done + val("missed") + val("overdue");
   const statuses = stats.filter((s) => s.key !== "all");
 
   const scoped = ATTENTION_ITEMS.filter((i) => inScope(scope, i.location, [groupOfPerson(i.meta.split(" · ").pop())]));
@@ -99,8 +102,8 @@ export default function DashboardPage({ onNavigate }: { onNavigate?: (id: string
         <Panel title="Completion" meta={periodLabel}>
           <DonutChart
             segments={statuses.map((s) => ({ key: s.key, label: s.label, value: s.value, tone: s.tone }))}
-            centerValue={`${all ? Math.round((done / all) * 100) : 0}%`}
-            centerLabel={`${done} of ${all} done`}
+            centerValue={`${due ? Math.round((done / due) * 100) : 0}%`}
+            centerLabel={`${done} of ${due} due done`}
             activeKey={filter}
             onSegmentClick={(k) => toggle(k as StatKey)}
           />
