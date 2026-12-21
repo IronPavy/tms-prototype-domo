@@ -165,11 +165,22 @@ Drafts = tasks started in the New task dialog and saved; **only the title is req
 Rows = `LibraryList` / `LibraryRow` like Bibliothek and Status, with `caret={false}`, `meta` ("↻ Täglich · 22:00 · Erstellt 09.12.26, 11:05" in one line under the title, shortens with "…"), no Aktiv switch; missing receiver / date = grey "—"; form solution = `form` icon (`TaskRowData.form`). Row click = continue in the New task dialog; ⋯ menu Fortsetzen only (`TaskAction "continue"`; Kopieren removed Dec 10, not needed); delete icon → the same selection mode, `deleteDrafts` asks "Entwurf löschen?" + undo toast.
 Toolbar: search "Entwürfe durchsuchen" (same rules) · `LibraryFilter` with Schicht · Mitarbeiter · Häufigkeit (no Status tab) · view switch Liste / Karten; chips row "n von 15 Entwürfen". Tab count is always grey.
 
-## Status "Verpasst" (missed)
+## Status "Verpasst" (missed) — PO rules, Dec 21
 `TaskStatus = "done" | "missed" | "open" | "overdue"` (`TaskRow.tsx`; `TASK_STATUS.missed` = "Verpasst", icon `close_circle`, tone warning; `StatKey` includes `missed`).
-Only **recurring** tasks get it: an instance still overdue when its next instance is generated is closed by the system (daily → next day, weekly → 7 days later),
-`missedAt` = that time ("27.11.26, 00:00"); logic in `occurrence()` in `data.ts`. It counts as closed (not completed): own KPI card on Übersicht, own pill on Aufgaben (Status tab only — no own tab, decided Dec 21); rows get a 4px orange bar on the left like the red overdue bar;
-in the task detail the history ends with "Verpasst – automatisch geschlossen (System)" · "nächste Wiederholung erstellt", and the subtasks are read-only.
+- **When:** the next instance of a recurring task is generated on its day at the task's start time (= its time; server time Europe/Berlin; not 00:00, not in advance).
+  At that moment the previous unresolved instance (open or overdue) becomes missed; until then it stays overdue and can still be completed (→ done late).
+  `missedAt` = that start time ("19.12.26, 10:00"); logic in `occurrence()` in `data.ts` and `libraryRuns()` in `library.ts`.
+  Paused template: missed at the next *planned* start (`plannedNext`), even though no instance is created. Last instance of an ended series: overdue forever.
+  One-time tasks are never missed. "Waiting for approval" never becomes missed (rejection case still open).
+- **Final:** missed can't go back to done and can't be set by hand. Partly done work stays visible, read-only (`SubtaskList locked`: progress, green icons, files).
+  Missed tasks can be deleted (bulk delete); done tasks can't.
+- **History:** "Nicht erledigt · Überfällig seit …" then "Verpasst – automatisch geschlossen (System) · <missedAt> · Start der nächsten Wiederholung"; key facts show "Verpasst – automatisch geschlossen am …".
+- **Done late** (`TaskRowData.doneLate`): overdue, then completed before the next instance → row shows "Verspätet erledigt" (clock, warning) under the due chip, tooltip
+  "Verspätet erledigt am …"; detail: SP3 Badge Chip "Verspätet" after "Erledigt am …", history "Nicht rechtzeitig erledigt" + "… · verspätet"; Bibliothek run tooltip "(verspätet)". Counts as Erledigt.
+- **UI:** pill in the Status tab only (no own tab); rows get a 4px orange bar on the left like the red overdue bar; not in Handlungsbedarf or its red count; own KPI card on Übersicht.
+- **Completion rate = done ÷ (done + missed + overdue)** — open never counts: Übersicht donut centre ("x of y due done"), By team (`DUE_KEYS` done · missed · overdue),
+  Bibliothek stats ("n von m erledigt (x %) · y verpasst · z % pünktlich").
+- **Deleting a template** (Bibliothek) also removes its open + overdue tasks (`deletedTemplates` in `tasksStore`, matched by title); done + missed tasks stay for reports. Undo restores both.
 
 ## Task detail (redesign, Nov 9–23)
 `TaskDetailModal` on the SP3 Modal: fixed 672px wide, max 800px high (keeps its height when switching tabs). Header = status icon in the status colour + H3 title

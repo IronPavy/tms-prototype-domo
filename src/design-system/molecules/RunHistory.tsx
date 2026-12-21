@@ -8,6 +8,8 @@ export interface RunItem {
   /** "Mo, 31.08.26" — tooltip + accessible name */
   label: string;
   status: TaskStatus;
+  /** done after its due time — the tooltip says "Erledigt (verspätet)" */
+  late?: boolean;
 }
 
 export interface RunHistoryProps {
@@ -53,7 +55,7 @@ export function RunHistory({ runs, onOpen, empty = "Noch keine Ausführungen." }
             <button
               key={r.id}
               type="button"
-              aria-label={`${r.label} · ${st.label} – Aufgabe öffnen`}
+              aria-label={`${r.label} · ${st.label}${r.late ? " (verspätet)" : ""} – Aufgabe öffnen`}
               onClick={() => onOpen?.(i)}
               onMouseEnter={(e) => show(i, e.currentTarget)}
               onFocus={(e) => show(i, e.currentTarget)}
@@ -65,7 +67,7 @@ export function RunHistory({ runs, onOpen, empty = "Noch keine Ausführungen." }
         })}
         {run && tip && (
           <Tooltip className="absolute z-10 -translate-x-1/2 -translate-y-full" style={{ left: tip.x, top: tip.y - 4 }}>
-            {run.label} · {TASK_STATUS[run.status].label}
+            {run.label} · {TASK_STATUS[run.status].label}{run.late ? " (verspätet)" : ""}
           </Tooltip>
         )}
       </div>

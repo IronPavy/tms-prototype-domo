@@ -67,8 +67,11 @@ export interface TaskRowData {
   noDue?: boolean;
   /** completion time for done tasks — "done 06:37" under the chip */
   doneAt?: string;
-  /** missed: when the system closed it ("27.11.26, 00:00") — the next instance was generated then */
+  /** missed: when the system closed it ("27.11.26, 06:30") = the start time of the next instance of the series
+      (also when that instance is never created, e.g. the template is paused) */
   missedAt?: string;
+  /** done after its due time (it was overdue, then completed before the next instance started) — "Verspätet erledigt" */
+  doneLate?: boolean;
   proof: TaskProof;
   /** Bibliothek entry (template): the detail shows no status / due date */
   library?: boolean;
@@ -109,7 +112,9 @@ export const STATUS_ICON: Record<TaskStatus, IconName> = { done: "check", missed
 export function TaskDueChip({ task }: { task: TaskRowData }) {
   const st = TASK_STATUS[task.status];
   const tip = task.status === "done" && task.doneAt && task.doneBy
-    ? `Erledigt am ${task.due.date}, ${task.doneAt} von ${task.doneBy}`
+    ? `${task.doneLate ? "Verspätet erledigt" : "Erledigt"} am ${task.due.date}, ${task.doneAt} von ${task.doneBy}`
+    : task.status === "missed" && task.missedAt
+    ? `Verpasst – automatisch geschlossen am ${task.missedAt}`
     : st.label;
   return (
     <IconHint label={tip} className="rounded-[var(--sp-radius-2x)] focus-visible:shadow-[var(--sp-focus-brand)]">
@@ -210,12 +215,17 @@ export function TaskRow({ task, onOpen, onAction, select }: { task: TaskRowData;
         ) : null}
       </span>
 
-      {/* due — pill in the status colour with the status icon; tooltip = status in words */}
-      <span className="flex">
+      {/* due — pill in the status colour with the status icon; tooltip = status in words; done after the due time → "Verspätet erledigt" below */}
+      <span className="flex flex-col items-start gap-[var(--sp-space-1x)]">
         {task.noDue ? (
           <span className="sp-text-standard text-sp-text-placeholder" aria-label="Ohne Fälligkeit">—</span>
         ) : (
           <TaskDueChip task={task} />
+        )}
+        {task.status === "done" && task.doneLate && (
+          <span className="inline-flex items-center gap-[var(--sp-space-1x)] sp-text-small text-sp-warning-on-surface whitespace-nowrap">
+            <Icon name="clock" color="var(--sp-warning-on-surface)" />Verspätet erledigt
+          </span>
         )}
       </span>
 

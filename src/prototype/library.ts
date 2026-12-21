@@ -228,6 +228,15 @@ function worker(d: LibDef): string {
   return PEOPLE.find((p) => p.location === loc && p.team === group)?.label ?? `Gruppe ${group}`;
 }
 
+/** the start the schedule planned after `day` (used when no run follows — a paused template) */
+function plannedNext(d: LibDef, day: Date): Date {
+  const y = day.getFullYear(), m = day.getMonth(), x = day.getDate();
+  if (d.freq === "daily") return new Date(y, m, x + 1);
+  if (d.freq === "weekly") return new Date(y, m, x + 7);
+  if (d.freq === "monthly") return /letzter Tag/.test(d.when) ? new Date(y, m + 2, 0) : new Date(y, m + 1, x);
+  return new Date(y + 1, m, x);
+}
+
 /** every task the template sent out, oldest first, as task rows (open the task detail like any task).
     Mock: mostly done, a few missed (closed by the system at the next run), the newest past one sometimes overdue, today's open. */
 export function libraryRuns(t: TaskRowData): TaskRowData[] {
@@ -241,11 +250,19 @@ export function libraryRuns(t: TaskRowData): TaskRowData[] {
     const h = hash(`${d.key}-${i}`);
     const isToday = ddmmyy(day) === today;
     const newestPast = i === days.length - (days.length && ddmmyy(days[days.length - 1]) === today ? 2 : 1);
-    const status: TaskRowData["status"] = isToday ? "open" : newestPast && h < 0.25 && d.freq !== "once" && !d.paused ? "overdue" : h < 0.04 ? "missed" : "done";
-    const next = days[i + 1];
+    // one-time tasks are never missed (they stay overdue); a recurring run is missed at the start of the next run —
+    // for the last run before a pause that is the next PLANNED start, even though that run is never created
+    const once = d.freq === "once";
+    const next = days[i + 1] ?? (d.paused && !once ? plannedNext(d, day) : undefined);
     const [hh, mm] = time.split(":").map(Number);
+    /** has the next run (or its planned start) begun? — until then an unfinished run stays overdue */
+    const nextStarted = !!next && new Date(next.getFullYear(), next.getMonth(), next.getDate(), hh, mm) <= TODAY;
+    const status: TaskRowData["status"] = isToday ? "open"
+      : newestPast && h < 0.25 && !once && !d.paused ? "overdue"
+      : h < 0.04 ? (!once && nextStarted ? "missed" : "overdue")
+      : "done";
     const late = h > 0.93;
-    const doneMin = hh * 60 + mm + (late ? 75 : -10 + Math.round(h * 20));
+    const doneMin = hh * 60 + mm + (late ? 75 + Math.round(h * 60) : -15 + Math.round(h * 12));
     const doneAt = `${pad(Math.floor(doneMin / 60) % 24)}:${pad(doneMin % 60)}`;
     return {
       ...t,
@@ -256,10 +273,9 @@ export function libraryRuns(t: TaskRowData): TaskRowData[] {
       due: { date: ddmmyy(day), time },
       doneAt: status === "done" ? doneAt : undefined,
       doneBy: status === "done" ? by : undefined,
-      missedAt: status === "missed" ? `${ddmmyy(next ?? day)}, 00:00` : undefined,
-      /** used for the "pünktlich" share */
-      late: status === "done" && late,
-    } as TaskRowData & { late?: boolean };
+      missedAt: status === "missed" && next ? `${ddmmyy(next)}, ${time}` : undefined,
+      doneLate: status === "done" && late,
+    };
   });
 }
 

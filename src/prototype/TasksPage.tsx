@@ -496,15 +496,16 @@ export default function TasksPage(_props: { onNavigate?: (id: string) => void })
           renderDetails={(t) => {
             const runs = libraryRuns(t);
             const n = (s: TaskRowData["status"]) => runs.filter((r) => r.status === s).length;
+            // completion rate = done ÷ (done + missed + overdue) — open runs never count
             const done = n("done"), missed = n("missed"), overdue = n("overdue");
-            const onTime = runs.filter((r) => r.status === "done" && !(r as { late?: boolean }).late).length;
+            const onTime = runs.filter((r) => r.status === "done" && !r.doneLate).length;
             const stats = runs.length
-              ? [`${done} von ${runs.length} erledigt`, missed && `${missed} verpasst`, overdue && `${overdue} überfällig`, done && `${Math.round((onTime / done) * 100)} % pünktlich`].filter(Boolean).join(" · ")
+              ? [`${done} von ${done + missed + overdue} erledigt (${Math.round((done / Math.max(1, done + missed + overdue)) * 100)} %)`, missed && `${missed} verpasst`, overdue && `${overdue} überfällig`, done && `${Math.round((onTime / done) * 100)} % pünktlich`].filter(Boolean).join(" · ")
               : undefined;
             return (
               <LibraryDetails
                 task={t}
-                runs={runs.map((r) => ({ id: r.id, label: runLabel(r), status: r.status }))}
+                runs={runs.map((r) => ({ id: r.id, label: runLabel(r), status: r.status, late: r.doneLate }))}
                 stats={stats}
                 onOpenRun={(i) => openDetail(runs[i], runs)}
                 onEdit={() => taskAction("edit", t)}

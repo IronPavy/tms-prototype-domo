@@ -23,6 +23,8 @@ export interface SubtaskListProps {
   onOpenFile?: (id: string, index: number) => void;
   /** library template: no status, no actions */
   readOnly?: boolean;
+  /** missed task: the work done before it was closed stays visible (progress, green icons, files) — nothing can be changed */
+  locked?: boolean;
 }
 
 const ACTION: Record<"check" | "photo" | "attachment", { icon: IconName; open: string; noun: string; hint?: string }> = {
@@ -64,7 +66,7 @@ function IconAction({ label, icon, done, onClick, disabled }: { label: string; i
     drop area (images only) · paper clip → file drop area (SP3 "Upload with Drag & Drop", several files). The first file completes the subtask.
     Handed-in files sit under the title as SP3 "Upload File Row"s (icon · name · size · date · view · download); view = viewer on that file.
     `readOnly` (library template): icons only, no actions. The master cannot remove files. */
-export function SubtaskList({ items, done, files, onToggle, onAddFiles, onOpenFile, readOnly }: SubtaskListProps) {
+export function SubtaskList({ items, done, files, onToggle, onAddFiles, onOpenFile, readOnly, locked }: SubtaskListProps) {
   const [openId, setOpenId] = useState<string | null>(null);
   const count = items.filter((s) => done.includes(s.id)).length;
 
@@ -92,8 +94,10 @@ export function SubtaskList({ items, done, files, onToggle, onAddFiles, onOpenFi
               <div className="flex items-center gap-[var(--sp-space-4x)] min-h-[var(--sp-space-8x)]">
                 <span aria-hidden className="shrink-0 sp-text-medium text-sp-text-label tabular-nums">{i + 1}</span>
                 <TextHint text={s.title} className="flex-1 sp-text-medium text-sp-text" />
-                {readOnly ? (
-                  <Icon name={a.icon} size={20} color="var(--sp-icon)" />
+                {readOnly || locked ? (
+                  <span role="img" aria-label={`${a.noun || "Abhaken"}${isDone ? " · erledigt" : " · nicht erledigt"}`} className="flex">
+                    <Icon name={a.icon} size={20} color={locked && isDone ? "var(--sp-success-on-surface)" : "var(--sp-icon)"} />
+                  </span>
                 ) : isDone ? (
                   <IconAction
                     label={kind === "check" ? "Erledigt – klicken zum Wiederöffnen" : `Erledigt · ${a.noun}`}
