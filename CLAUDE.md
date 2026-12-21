@@ -168,7 +168,7 @@ Toolbar: search "Entwürfe durchsuchen" (same rules) · `LibraryFilter` with Sch
 ## Status "Verpasst" (missed)
 `TaskStatus = "done" | "missed" | "open" | "overdue"` (`TaskRow.tsx`; `TASK_STATUS.missed` = "Verpasst", icon `close_circle`, tone warning; `StatKey` includes `missed`).
 Only **recurring** tasks get it: an instance still overdue when its next instance is generated is closed by the system (daily → next day, weekly → 7 days later),
-`missedAt` = that time ("27.11.26, 00:00"); logic in `occurrence()` in `data.ts`. It counts as closed (not completed): own KPI card on Übersicht, own pill on Aufgaben;
+`missedAt` = that time ("27.11.26, 00:00"); logic in `occurrence()` in `data.ts`. It counts as closed (not completed): own KPI card on Übersicht, own pill on Aufgaben (Status tab only — no own tab, decided Dec 21); rows get a 4px orange bar on the left like the red overdue bar;
 in the task detail the history ends with "Verpasst – automatisch geschlossen (System)" · "nächste Wiederholung erstellt", and the subtasks are read-only.
 
 ## Task detail (redesign, Nov 9–23)

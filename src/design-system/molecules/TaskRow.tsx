@@ -147,7 +147,7 @@ export function Tags({ tags }: { tags: string[] }) {
 
 /** One task in the list — Sophi's Pet 3 "Row" (478:2811) built from "Table Cell"s, Density=Default:
     fixed height 76 · padding-inline 4x · rows separated by a light 1px neutral/fill/light line · hover / pressed overlay ·
-    overdue = 4px red bar on the left edge.
+    overdue = 4px red bar on the left edge, missed = the same bar in warning (orange).
     Cells: title (Medium, one line, "…" + tooltip) + PriorityIndicator / schedule (repeat icon + Small label) + up to 2 label chips (+N) ·
     Colored Avatar + name (30 characters) / shift or group (Small label) ·
     DueDateChip: status colour + status icon (check · folder · warning), tooltip with the status in words
@@ -170,7 +170,9 @@ export function TaskRow({ task, onOpen, onAction, select }: { task: TaskRowData;
       onKeyDown={(e) => { if (e.key === "Enter") onOpen?.(); }}
       className={`${TASK_GRID} relative h-[76px] px-[var(--sp-space-4x)] cursor-pointer outline-none sp-interactive focus-visible:shadow-[var(--sp-focus-brand)] ${select?.checked && !select.trash ? "bg-sp-selected" : ""}`}
     >
-      {task.status === "overdue" && <span aria-hidden className="absolute left-0 inset-y-0 w-1 bg-sp-danger-fill-normal" />}
+      {(task.status === "overdue" || task.status === "missed") && (
+        <span aria-hidden className={`absolute left-0 inset-y-0 w-1 ${task.status === "overdue" ? "bg-sp-danger-fill-normal" : "bg-sp-warning-fill-normal"}`} />
+      )}
 
       {/* task */}
       <span className="flex flex-col gap-[var(--sp-space-1x)] min-w-0">
